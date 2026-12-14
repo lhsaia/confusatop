@@ -9,6 +9,17 @@
   },
     "days": [
     {
+      "id": "day_14_12_2026",
+      "date": "14/12/2026",
+      "items": [
+        {
+          "badge": "bugfix",
+          "title": "Correções de estabilidade e logs de erro",
+          "desc": "Corrigidos avisos de parâmetro ausente e offset inválido na listagem de ligas e edição de elenco, adicionada reconexão automática no perfil de jogador, melhorado o tratamento de nomes de clubes duplicados e adicionada proteção preventiva contra migração redundante no SQLite do simulador."
+        }
+      ]
+    },
+    {
       "id": "day_23_11_2026",
       "date": "23/11/2026",
       "items": [
