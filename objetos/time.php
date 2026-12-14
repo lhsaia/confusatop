@@ -1129,44 +1129,66 @@ function readInfo($id){
                     //jogador 1
                     $err = 0;
                     if($idJogador1 != ''){
-                        $query = "SELECT ID FROM posicoes WHERE Sigla = ?";
-                        $stmt = $this->conn->prepare($query);
-                        $stmt->bindParam(1,$posJogador1);
-                        if($stmt->execute()){
-                        } else {
+                        $pos1 = ($posJogador1 !== null) ? trim((string)$posJogador1) : '';
+                        if ($pos1 === '') {
                             $err++;
-                        }
-                        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                        $posicaoNova = $row['ID'];
-                        $query = "UPDATE contratos_jogador SET posicaoBase = ?  WHERE jogador = ? AND clube = ?";
-                        $stmt = $this->conn->prepare($query);
-                        $stmt->bindParam(1,$posicaoNova);
-                        $stmt->bindParam(2,$idJogador1);
-                        $stmt->bindParam(3,$time);
-                        if($stmt->execute()){
+                            $this->ultimo_erro = "Posição inválida ou não informada.";
                         } else {
-                            $err++;
+                            $query = "SELECT ID FROM posicoes WHERE Sigla = ?";
+                            $stmt = $this->conn->prepare($query);
+                            $stmt->bindParam(1,$pos1);
+                            if($stmt->execute()){
+                            } else {
+                                $err++;
+                            }
+                            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                            if ($row && isset($row['ID'])) {
+                                $posicaoNova = $row['ID'];
+                                $query = "UPDATE contratos_jogador SET posicaoBase = ?  WHERE jogador = ? AND clube = ?";
+                                $stmt = $this->conn->prepare($query);
+                                $stmt->bindParam(1,$posicaoNova);
+                                $stmt->bindParam(2,$idJogador1);
+                                $stmt->bindParam(3,$time);
+                                if($stmt->execute()){
+                                } else {
+                                    $err++;
+                                }
+                            } else {
+                                $err++;
+                                $this->ultimo_erro = "Posição inválida ou não encontrada.";
+                            }
                         }
                     }
                     //jogador 2
                     if($idJogador2 != ''){
-                        $query2 = "SELECT ID FROM posicoes WHERE Sigla = ?";
-                        $stmt2 = $this->conn->prepare($query2);
-                        $stmt2->bindParam(1,$posJogador2);
-                        if($stmt2->execute()){
-                        } else {
+                        $pos2 = ($posJogador2 !== null) ? trim((string)$posJogador2) : '';
+                        if ($pos2 === '') {
                             $err++;
-                        }
-                        $row2 = $stmt2->fetch(PDO::FETCH_ASSOC);
-                        $posicaoNova2 = $row2['ID'];
-                        $query = "UPDATE contratos_jogador SET posicaoBase = ?  WHERE jogador = ? AND clube = ?";
-                        $stmt = $this->conn->prepare($query);
-                        $stmt->bindParam(1,$posicaoNova2);
-                        $stmt->bindParam(2,$idJogador2);
-                        $stmt->bindParam(3,$time);
-                        if($stmt->execute()){
+                            $this->ultimo_erro = "Posição inválida ou não informada.";
                         } else {
-                            $err++;
+                            $query2 = "SELECT ID FROM posicoes WHERE Sigla = ?";
+                            $stmt2 = $this->conn->prepare($query2);
+                            $stmt2->bindParam(1,$pos2);
+                            if($stmt2->execute()){
+                            } else {
+                                $err++;
+                            }
+                            $row2 = $stmt2->fetch(PDO::FETCH_ASSOC);
+                            if ($row2 && isset($row2['ID'])) {
+                                $posicaoNova2 = $row2['ID'];
+                                $query = "UPDATE contratos_jogador SET posicaoBase = ?  WHERE jogador = ? AND clube = ?";
+                                $stmt = $this->conn->prepare($query);
+                                $stmt->bindParam(1,$posicaoNova2);
+                                $stmt->bindParam(2,$idJogador2);
+                                $stmt->bindParam(3,$time);
+                                if($stmt->execute()){
+                                } else {
+                                    $err++;
+                                }
+                            } else {
+                                $err++;
+                                $this->ultimo_erro = "Posição inválida ou não encontrada.";
+                            }
                         }
                     }
 
@@ -1180,23 +1202,34 @@ function readInfo($id){
                 case 7:
                     $err = 0;
                     if($idJogador1 != ''){
-                        $query = "SELECT ID FROM posicoes WHERE Sigla = ?";
-                        $stmt = $this->conn->prepare($query);
-                        $stmt->bindParam(1,$posJogador1);
-                        if($stmt->execute()){
-                        } else {
+                        $pos1 = ($posJogador1 !== null) ? trim((string)$posJogador1) : '';
+                        if ($pos1 === '') {
                             $err++;
-                        }
-                        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-                        $posicaoNova = $row['ID'];
-                        $query = "UPDATE contratos_jogador SET posicaoBase = ?  WHERE jogador = ? AND clube = ?";
-                        $stmt = $this->conn->prepare($query);
-                        $stmt->bindParam(1,$posicaoNova);
-                        $stmt->bindParam(2,$idJogador1);
-                        $stmt->bindParam(3,$time);
-                        if($stmt->execute()){
+                            $this->ultimo_erro = "Posição inválida ou não informada.";
                         } else {
-                            $err++;
+                            $query = "SELECT ID FROM posicoes WHERE Sigla = ?";
+                            $stmt = $this->conn->prepare($query);
+                            $stmt->bindParam(1,$pos1);
+                            if($stmt->execute()){
+                            } else {
+                                $err++;
+                            }
+                            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                            if ($row && isset($row['ID'])) {
+                                $posicaoNova = $row['ID'];
+                                $query = "UPDATE contratos_jogador SET posicaoBase = ?  WHERE jogador = ? AND clube = ?";
+                                $stmt = $this->conn->prepare($query);
+                                $stmt->bindParam(1,$posicaoNova);
+                                $stmt->bindParam(2,$idJogador1);
+                                $stmt->bindParam(3,$time);
+                                if($stmt->execute()){
+                                } else {
+                                    $err++;
+                                }
+                            } else {
+                                $err++;
+                                $this->ultimo_erro = "Posição inválida ou não encontrada.";
+                            }
                         }
                     }
                     if($err > 0){
@@ -1417,11 +1450,18 @@ function readInfo($id){
                 return false;
             }
         } catch (\PDOException $e) {
-            error_log("Erro em Time::alterar(): " . $e->getMessage());
-            if ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && $e->errorInfo[1] == 1062)) {
-                $siglaStr = !empty($this->sigla) ? " '{$this->sigla}'" : "";
-                $this->ultimo_erro = "A sigla{$siglaStr} já está em uso por outro time deste país.";
+            if ($e->getCode() == 23000 || (isset($e->errorInfo[1]) && (int)$e->errorInfo[1] === 1062)) {
+                $errMsg = $e->getMessage();
+                if (stripos($errMsg, 'unique_index2') !== false) {
+                    $this->ultimo_erro = "Já existe outro time com o nome '{$this->nome}' e mesmo gênero cadastrado neste país.";
+                } elseif (stripos($errMsg, 'TresLetras') !== false || stripos($errMsg, 'unique_index') !== false) {
+                    $siglaStr = !empty($this->sigla) ? " '{$this->sigla}'" : "";
+                    $this->ultimo_erro = "A sigla{$siglaStr} já está em uso por outro time deste país.";
+                } else {
+                    $this->ultimo_erro = "Já existe outro time cadastrado com esses mesmos dados neste país.";
+                }
             } else {
+                error_log("Erro em Time::alterar(): " . $e->getMessage());
                 $this->ultimo_erro = "Erro ao atualizar time no banco de dados.";
             }
             return false;

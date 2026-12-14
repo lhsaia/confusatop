@@ -5,7 +5,7 @@ require_once $_SERVER['DOCUMENT_ROOT'] . '/config/session.php';
 include_once($_SERVER['DOCUMENT_ROOT']."/elements/login_info.php");
 
 // page given in URL parameter, default page is one
-$page = isset($_GET['page']) ? $_GET['page'] : 1;
+$page = (isset($_GET['page']) && is_numeric($_GET['page']) && (int)$_GET['page'] > 0) ? (int)$_GET['page'] : 1;
 
 // set number of records per page
 $records_per_page = 15;
@@ -13,7 +13,7 @@ $records_per_page = 15;
 // calculate for the query LIMIT clause
 $from_record_num = ($records_per_page * $page) - $records_per_page;
 
-$id_jogador = $_GET['player'] ?? 0;
+$id_jogador = (isset($_GET['player']) && is_numeric($_GET['player'])) ? (int)$_GET['player'] : 0;
 
 //estabelecer conexão com banco de dados
 require_once($_SERVER['DOCUMENT_ROOT']."/config/database.php");
@@ -68,6 +68,8 @@ $data_falecimento = $info['data_falecimento'] ?? null;
 $isFalecido = ((int)$disponibilidade_jogador === -3 || !empty($data_falecimento));
 
 
+$jogadorValido = ($id_jogador > 0 && !empty($info['nome']));
+
 if(isset($_SESSION['user_id']) && $donoPais == $_SESSION["user_id"]){
     $donoLogado = true;
 } else {
@@ -75,7 +77,7 @@ if(isset($_SESSION['user_id']) && $donoPais == $_SESSION["user_id"]){
 }
 $isAdmin = (!empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] === 1 && empty($_SESSION['impersonated']));
 
-$estatisticas_clube = $jogador->obterEstatisticasPorClube($id_jogador);
+$estatisticas_clube = $jogadorValido ? $jogador->obterEstatisticasPorClube($id_jogador) : [];
 $personalidade = $jogador->avaliarPersonalidade($id_jogador);
 
 if($isGoleiro){
@@ -777,13 +779,19 @@ echo "<div id='info_geral'>";
  }
 
 //query transferencias jogador
-$transferencias_stmt = $jogador->readTransferencias($from_record_num,$records_per_page,$id_jogador);
+if ($jogadorValido) {
+    $transferencias_stmt = $jogador->readTransferencias($from_record_num, $records_per_page, $id_jogador);
 
     // the page where this paging is used
     $page_url = "playerstatus.php?player=" . $id_jogador . "&";
 
     // count all products in the database to calculate total pages
     $total_rows = $jogador->countAllTransferencias($id_jogador);
+} else {
+    $transferencias_stmt = null;
+    $page_url = "playerstatus.php?player=" . $id_jogador . "&";
+    $total_rows = 0;
+}
 
 echo "<div style='clear:both; float:center'></div>";
 echo "<hr>";
@@ -817,6 +825,7 @@ echo "</tr>";
 echo "</thead>";
 echo "<tbody>";
 
+        if ($transferencias_stmt) {
         while ($row = $transferencias_stmt->fetch(PDO::FETCH_ASSOC)){
 
             extract($row);
@@ -912,6 +921,7 @@ echo "<tbody>";
 
             echo "</tr>";
 
+        }
         }
 
         echo "</tbody>";

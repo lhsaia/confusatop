@@ -305,7 +305,7 @@ foreach ($partidas as $matchInfo) {
         continue;
     }
     
-    $liteCompeticao = new Competicao_clube($ldb);
+    $liteCompeticao = new Competicao_clube($ldb, true);
     $timeObj = new Time($ldb);
 
     // Auto-correção robusta de IDs de clubes (garante que IDs positivos/negativos batam exatamente com o SQLite da competição)

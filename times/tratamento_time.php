@@ -209,7 +209,7 @@ if(!function_exists('changeName')){
                      $is_success = true;
                  } else {
                      $is_success = false;
-                     $error_msg .= 'Houve erros ao atualizar o time existente.';
+                     $error_msg .= (!empty($time->ultimo_erro) ? $time->ultimo_erro : 'Houve erros ao atualizar o time existente.');
                      die(json_encode([ 'success'=> $is_success, 'error'=> $error_msg]));
                  }
              } else if ($assoc_clube && $assoc_clube['action'] === 'new') {
@@ -257,7 +257,7 @@ if(!function_exists('changeName')){
                          $is_success = true;
                      } else {
                          $is_success = false;
-                         $error_msg .= 'Houve erros ao atualizar o time existente.';
+                         $error_msg .= (!empty($time->ultimo_erro) ? $time->ultimo_erro : 'Houve erros ao atualizar o time existente.');
                          die(json_encode([ 'success'=> $is_success, 'error'=> $error_msg]));
                      }
                  } else {

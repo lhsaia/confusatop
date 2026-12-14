@@ -8,10 +8,21 @@ $db = $database->getConnection();
 
 $federacao = new Federacao($db);
 
-$idFed = substr($_GET['fed'],-1,1);
-$idstmt = $federacao->selFederacao($idFed);
-$idrow = $idstmt->fetch(PDO::FETCH_ASSOC);
-$nomeFed = $idrow["nome"];
+$fedParam = isset($_GET['fed']) ? trim((string)$_GET['fed']) : '';
+$idFed = ($fedParam !== '') ? substr($fedParam, -1, 1) : null;
+if ($idFed !== null && is_numeric($idFed)) {
+    $idstmt = $federacao->selFederacao($idFed);
+    $idrow = $idstmt->fetch(PDO::FETCH_ASSOC);
+    if ($idrow && isset($idrow["nome"])) {
+        $nomeFed = $idrow["nome"];
+    } else {
+        $idFed = null;
+        $nomeFed = "Todas as Federações";
+    }
+} else {
+    $idFed = null;
+    $nomeFed = "Todas as Federações";
+}
 
 ini_set( 'display_errors', true );
 error_reporting( E_ALL );
@@ -38,7 +49,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 <?php
 
 // page given in URL parameter, default page is one
-$page = isset($_GET['page']) ? $_GET['page'] : 1;
+$page = (isset($_GET['page']) && is_numeric($_GET['page']) && (int)$_GET['page'] > 0) ? (int)$_GET['page'] : 1;
 
 // set number of records per page
 $records_per_page = 18;
@@ -78,7 +89,7 @@ $stmt = $liga->readAll($from_record_num, $records_per_page, null, $idFed);
 $num = $stmt->rowCount();
 
 // the page where this paging is used
-$page_url = "geral.php?fed={$_GET['fed']}&";
+$page_url = ($fedParam !== '') ? "geral.php?fed=" . urlencode($fedParam) . "&" : "geral.php?";
 
     // count all products in the database to calculate total pages
     $total_rows = $liga->countAll(null, $idFed);

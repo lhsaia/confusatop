@@ -1172,8 +1172,8 @@ if (!function_exists('diagnosticarErroSimulacao')) {
                 $motivos[] = "Falha ao carregar imagem de escudo ou uniforme de um dos clubes na engine Java.";
             } elseif (stripos($cleanOut, 'SQLITE_BUSY') !== false || stripos($cleanOut, 'database is locked') !== false) {
                 $motivos[] = "O banco de dados SQLite estava bloqueado por outra operação (database locked).";
-            } elseif (stripos($cleanOut, 'SQLITE_CORRUPT') !== false || stripos($cleanOut, 'malformed') !== false) {
-                $motivos[] = "O arquivo SQLite da competição está corrompido (database disk image is malformed).";
+            } elseif (stripos($cleanOut, 'SQLITE_CORRUPT') !== false || stripos($cleanOut, 'malformed') !== false || stripos($cleanOut, 'Erro ao criar compatibilidade') !== false) {
+                $motivos[] = "O arquivo SQLite da competição está corrompido ou incompatível com a versão 2.10 do motor Hexacolor (verifique a integridade executando `php competicoes/checar_bancos_sqlite.php`).";
             } elseif (stripos($cleanOut, 'ArrayIndexOutOfBoundsException') !== false || stripos($cleanOut, 'IndexOutOfBoundsException') !== false) {
                 $motivos[] = "Índice fora dos limites na engine Java (provável escalação com menos de 11 titulares, clube sem jogadores suficientes ou ausência de cobradores/árbitros).";
             } elseif (stripos($cleanOut, 'HeadlessException') !== false) {

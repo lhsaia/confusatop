@@ -17,10 +17,13 @@ class Competicao_clube{
 	public $genero;
 	public $tipo;
 	public $dono;
+    private static $migratedMysql = false;
  
-    public function __construct($db){
+    public function __construct($db, $skipMigration = false){
         $this->conn = $db;
-        $this->checkAndMigrateSchema();
+        if (!$skipMigration) {
+            $this->checkAndMigrateSchema();
+        }
     }
 
     public function checkAndMigrateSchema(){
@@ -32,6 +35,12 @@ class Competicao_clube{
             try {
                 $driver = strtolower($this->conn->getAttribute(PDO::ATTR_DRIVER_NAME));
             } catch (\Throwable $e) {}
+
+            if ($driver !== 'sqlite') {
+                if (self::$migratedMysql) {
+                    return;
+                }
+            }
 
             // Migração de coluna trofeu nas tabelas principais do MySQL
             if ($driver !== 'sqlite') {
@@ -163,6 +172,7 @@ class Competicao_clube{
                         INDEX idx_ca_comp2 (id_competicao_2)
                     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
                 ");
+                self::$migratedMysql = true;
             }
         } catch (Exception $e) {
             error_log("Erro ao verificar/migrar schema de competicao_opcoes: " . $e->getMessage());

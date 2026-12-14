@@ -96,7 +96,7 @@
 		die(json_encode(['success' => false, 'error' => 'Falha ao conectar ao banco SQLite da competição.']));
 	}
 	desativarWalNoSQLiteTemporario($ldb);
-	$liteCompeticao = new Competicao_clube($ldb);
+	$liteCompeticao = new Competicao_clube($ldb, true);
 	$time = new Time($ldb);
 
 	// Auto-correção robusta de IDs de clubes (garante que IDs positivos/negativos batam exatamente com o SQLite da competição)

@@ -2499,131 +2499,173 @@ return $stmt;
 
         }
 
+        private function isConnectionLost(\PDOException $e){
+            $mysqlCode = isset($e->errorInfo[1]) ? (int)$e->errorInfo[1] : 0;
+            if (in_array($mysqlCode, [2006, 2013], true)) {
+                return true;
+            }
+            $msg = $e->getMessage();
+            return (stripos($msg, 'server has gone away') !== false || stripos($msg, 'Lost connection') !== false);
+        }
+
+        private function reconnectDatabase(){
+            try {
+                if (!class_exists('Database')) {
+                    $dbConfig = dirname(__DIR__) . '/config/database.php';
+                    if (file_exists($dbConfig)) {
+                        require_once $dbConfig;
+                    }
+                }
+                if (class_exists('Database')) {
+                    $database = new Database();
+                    $newConn = $database->getConnection();
+                    if ($newConn) {
+                        $this->conn = $newConn;
+                        return true;
+                    }
+                }
+            } catch (\Throwable $e) {
+                error_log("Erro ao reconectar banco em Jogador: " . $e->getMessage());
+            }
+            return false;
+        }
+
+        private function runWithReconnect(callable $fn){
+            try {
+                return $fn();
+            } catch (\PDOException $e) {
+                if ($this->isConnectionLost($e) && $this->reconnectDatabase()) {
+                    return $fn();
+                }
+                throw $e;
+            }
+        }
+
         function readInfo($idJogador){
 
-            $idJogador = htmlspecialchars(strip_tags($idJogador));
+            $idJogadorInt = (int)htmlspecialchars(strip_tags((string)$idJogador));
 
-            $queryBase = "SELECT j.Nome as nome, j.Pais as idPais, j.Nascimento as nascimento, j.StringPosicoes as stringPosicoes, j.valor, j.disponibilidade, j.data_falecimento, CASE WHEN j.data_falecimento IS NOT NULL THEN FLOOR((DATEDIFF(j.data_falecimento, j.Nascimento))/365) ELSE FLOOR((DATEDIFF(CURDATE(), j.Nascimento))/365) END as idade, p.bandeira as bandeiraPais, p.nome as Pais, j.Marcacao, j.Desarme, j.VisaoJogo, j.Movimentacao, j.Cruzamentos, j.Cabeceamento, j.Tecnica, j.ControleBola, j.Finalizacao, j.FaroGol, j.Velocidade, j.Forca, j.Reflexos, j.Seguranca, j.Saidas, j.JogoAereo, j.Lancamentos, j.DefesaPenaltis, j.Nivel, j.foto, p.dono as donoPais, j.lesionado_ate FROM jogador j LEFT JOIN paises p ON j.Pais = p.id WHERE j.ID = ?";
-            $stmt = $this->conn->prepare($queryBase);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultBase = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (!$resultBase) {
-                $resultBase = [
-                    'nome' => '', 'idPais' => 0, 'nascimento' => '', 'stringPosicoes' => '', 'valor' => 0, 'idade' => 0,
-                    'bandeiraPais' => '', 'Pais' => '', 'Marcacao' => 0, 'Desarme' => 0, 'VisaoJogo' => 0, 'Movimentacao' => 0,
-                    'Cruzamentos' => 0, 'Cabeceamento' => 0, 'Tecnica' => 0, 'ControleBola' => 0, 'Finalizacao' => 0, 'FaroGol' => 0,
-                    'Velocidade' => 0, 'Forca' => 0, 'Reflexos' => 0, 'Seguranca' => 0, 'Saidas' => 0, 'JogoAereo' => 0,
-                    'Lancamentos' => 0, 'DefesaPenaltis' => 0, 'Nivel' => 0, 'foto' => '', 'donoPais' => 0, 'lesionado_ate' => null,
-                    'disponibilidade' => 0, 'data_falecimento' => null
-                ];
+            $defaultBase = [
+                'nome' => '', 'idPais' => 0, 'nascimento' => '', 'stringPosicoes' => '', 'valor' => 0, 'idade' => 0,
+                'bandeiraPais' => '', 'Pais' => '', 'Marcacao' => 0, 'Desarme' => 0, 'VisaoJogo' => 0, 'Movimentacao' => 0,
+                'Cruzamentos' => 0, 'Cabeceamento' => 0, 'Tecnica' => 0, 'ControleBola' => 0, 'Finalizacao' => 0, 'FaroGol' => 0,
+                'Velocidade' => 0, 'Forca' => 0, 'Reflexos' => 0, 'Seguranca' => 0, 'Saidas' => 0, 'JogoAereo' => 0,
+                'Lancamentos' => 0, 'DefesaPenaltis' => 0, 'Nivel' => 0, 'foto' => '', 'donoPais' => 0, 'lesionado_ate' => null,
+                'disponibilidade' => 0, 'data_falecimento' => null
+            ];
+            $defaultContrato = [
+                'logoLiga' => '', 'tier' => '', 'liga' => 'Sem clube', 'escudoTime' => '',
+                'idTime' => 0, 'time' => 'Sem clube', 'paisTime' => 0, 'nomePaisTime' => '',
+                'bandeiraPaisTime' => '', 'idLiga' => 0, 'fimContrato' => '', 'salario' => 0,
+                'numeroCamisa' => null
+            ];
+            $defaultExtras = [
+                'inicioContrato' => '',
+                'golsSelecao' => 0,
+                'amarelosSelecao' => 0,
+                'vermelhosSelecao' => 0,
+                'golsTime' => 0,
+                'amarelosTime' => 0,
+                'vermelhosTime' => 0,
+                'jogosTime' => 0
+            ];
+
+            if ($idJogadorInt <= 0) {
+                return array_merge($defaultBase, $defaultContrato, $defaultExtras);
             }
 
-            $queryContrato = "SELECT l.logo as logoLiga, l.tier as tier, l.nome as liga, c.Escudo as escudoTime, j.clube as idTime, c.Nome as time, c.Pais as paisTime, p.nome as nomePaisTime, p.bandeira as bandeiraPaisTime, c.liga as idLiga, j.encerramento as fimContrato, j.salario, j.numeroCamisa FROM contratos_jogador j LEFT JOIN clube c ON c.ID = j.clube LEFT JOIN liga l ON c.liga = l.ID LEFT JOIN paises p ON p.id = c.Pais WHERE jogador = ? AND tipoContrato = 0";
-            $stmt = $this->conn->prepare($queryContrato);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultContrato = $stmt->fetch(PDO::FETCH_ASSOC);
+            return $this->runWithReconnect(function() use ($idJogadorInt, $defaultBase, $defaultContrato, $defaultExtras) {
+                $queryBase = "SELECT j.Nome as nome, j.Pais as idPais, j.Nascimento as nascimento, j.StringPosicoes as stringPosicoes, j.valor, j.disponibilidade, j.data_falecimento, CASE WHEN j.data_falecimento IS NOT NULL THEN FLOOR((DATEDIFF(j.data_falecimento, j.Nascimento))/365) ELSE FLOOR((DATEDIFF(CURDATE(), j.Nascimento))/365) END as idade, p.bandeira as bandeiraPais, p.nome as Pais, j.Marcacao, j.Desarme, j.VisaoJogo, j.Movimentacao, j.Cruzamentos, j.Cabeceamento, j.Tecnica, j.ControleBola, j.Finalizacao, j.FaroGol, j.Velocidade, j.Forca, j.Reflexos, j.Seguranca, j.Saidas, j.JogoAereo, j.Lancamentos, j.DefesaPenaltis, j.Nivel, j.foto, p.dono as donoPais, j.lesionado_ate FROM jogador j LEFT JOIN paises p ON j.Pais = p.id WHERE j.ID = ?";
+                $stmt = $this->conn->prepare($queryBase);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+                $stmt->execute();
+                $resultBase = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$resultBase) {
+                    return array_merge($defaultBase, $defaultContrato, $defaultExtras);
+                }
 
-            if (!$resultContrato) {
-                $resultContrato = [
-                    'logoLiga' => '', 'tier' => '', 'liga' => 'Sem clube', 'escudoTime' => '',
-                    'idTime' => 0, 'time' => 'Sem clube', 'paisTime' => 0, 'nomePaisTime' => '',
-                    'bandeiraPaisTime' => '', 'idLiga' => 0, 'fimContrato' => '', 'salario' => 0,
-                    'numeroCamisa' => null
-                ];
-            }
+                $queryContrato = "SELECT l.logo as logoLiga, l.tier as tier, l.nome as liga, c.Escudo as escudoTime, j.clube as idTime, c.Nome as time, c.Pais as paisTime, p.nome as nomePaisTime, p.bandeira as bandeiraPaisTime, c.liga as idLiga, j.encerramento as fimContrato, j.salario, j.numeroCamisa FROM contratos_jogador j LEFT JOIN clube c ON c.ID = j.clube LEFT JOIN liga l ON c.liga = l.ID LEFT JOIN paises p ON p.id = c.Pais WHERE jogador = ? AND tipoContrato = 0";
+                $stmt = $this->conn->prepare($queryContrato);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+                $stmt->execute();
+                $resultContrato = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            $queryTransferencia = "SELECT data as inicioContrato FROM transferencias
-            WHERE jogador=? AND clubeDestino=? ORDER BY data DESC LIMIT 0,1";
-            $stmt = $this->conn->prepare($queryTransferencia);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->bindParam(2,$resultContrato['idTime']);
-            $stmt->execute();
-            $resultTransferencia = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$resultContrato) {
+                    $resultContrato = $defaultContrato;
+                }
 
-            if (!$resultTransferencia) {
-                $resultTransferencia = ['inicioContrato' => ''];
-            }
+                if ((int)($resultContrato['idTime'] ?? 0) > 0) {
+                    $queryTransferencia = "SELECT data as inicioContrato FROM transferencias
+                    WHERE jogador=? AND clubeDestino=? ORDER BY data DESC LIMIT 0,1";
+                    $stmt = $this->conn->prepare($queryTransferencia);
+                    $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+                    $stmt->bindValue(2, (int)$resultContrato['idTime'], PDO::PARAM_INT);
+                    $stmt->execute();
+                    $resultTransferencia = $stmt->fetch(PDO::FETCH_ASSOC);
+                    if (!$resultTransferencia) {
+                        $resultTransferencia = ['inicioContrato' => ''];
+                    }
+                } else {
+                    $resultTransferencia = ['inicioContrato' => ''];
+                }
 
-            $queryGolsSelecao = "SELECT count(id_evento) as golsSelecao FROM jogos_eventos
-            WHERE id_jogador=? AND tipo = 1";
-            $stmt = $this->conn->prepare($queryGolsSelecao);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultGolsSelecao = $stmt->fetch(PDO::FETCH_ASSOC);
-			
-			$queryGolsTime = "SELECT count(id_evento) as golsTime FROM jogos_clube_eventos
-            WHERE id_jogador=? AND tipo = 1";
-            $stmt = $this->conn->prepare($queryGolsTime);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultGolsTime = $stmt->fetch(PDO::FETCH_ASSOC);
+                $queryEventosSelecao = "SELECT
+                    COALESCE(SUM(CASE WHEN tipo = 1 THEN 1 ELSE 0 END), 0) as golsSelecao,
+                    COALESCE(SUM(CASE WHEN tipo = 2 THEN 1 ELSE 0 END), 0) as amarelosSelecao,
+                    COALESCE(SUM(CASE WHEN tipo = 3 THEN 1 ELSE 0 END), 0) as vermelhosSelecao
+                    FROM jogos_eventos
+                    WHERE id_jogador = ?";
+                $stmt = $this->conn->prepare($queryEventosSelecao);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+                $stmt->execute();
+                $resultEventosSelecao = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($resultEventosSelecao)) {
+                    $resultEventosSelecao = ['golsSelecao' => 0, 'amarelosSelecao' => 0, 'vermelhosSelecao' => 0];
+                }
 
-            $queryAmarelosSelecao = "SELECT count(id_evento) as amarelosSelecao FROM jogos_eventos
-            WHERE id_jogador=? AND tipo = 2";
-            $stmt = $this->conn->prepare($queryAmarelosSelecao);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultAmarelosSelecao = $stmt->fetch(PDO::FETCH_ASSOC);
-			
-			$queryAmarelosTime = "SELECT count(id_evento) as amarelosTime FROM jogos_clube_eventos
-            WHERE id_jogador=? AND tipo = 2";
-            $stmt = $this->conn->prepare($queryAmarelosTime);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultAmarelosTime = $stmt->fetch(PDO::FETCH_ASSOC);
+                $queryEventosTime = "SELECT
+                    COALESCE(SUM(CASE WHEN tipo = 1 THEN 1 ELSE 0 END), 0) as golsTime,
+                    COALESCE(SUM(CASE WHEN tipo = 2 THEN 1 ELSE 0 END), 0) as amarelosTime,
+                    COALESCE(SUM(CASE WHEN tipo = 3 THEN 1 ELSE 0 END), 0) as vermelhosTime
+                    FROM jogos_clube_eventos
+                    WHERE id_jogador = ?";
+                $stmt = $this->conn->prepare($queryEventosTime);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+                $stmt->execute();
+                $resultEventosTime = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($resultEventosTime)) {
+                    $resultEventosTime = ['golsTime' => 0, 'amarelosTime' => 0, 'vermelhosTime' => 0];
+                }
 
+                $queryEscalacaoTime = "SELECT count(id_partida) as jogosTime FROM jogos_clube_escalacao
+                WHERE id_jogador=? AND (titular = 1 OR entrada_tempo IS NOT NULL)";
+                $stmt = $this->conn->prepare($queryEscalacaoTime);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+                $stmt->execute();
+                $resultEscalacaoTime = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            $queryVermelhosSelecao = "SELECT count(id_evento) as vermelhosSelecao FROM jogos_eventos
-            WHERE id_jogador=? AND tipo = 3";
-            $stmt = $this->conn->prepare($queryVermelhosSelecao);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultVermelhosSelecao = $stmt->fetch(PDO::FETCH_ASSOC);
-			
-			$queryVermelhosTime = "SELECT count(id_evento) as vermelhosTime FROM jogos_clube_eventos
-            WHERE id_jogador=? AND tipo = 3";
-            $stmt = $this->conn->prepare($queryVermelhosTime);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultVermelhosTime = $stmt->fetch(PDO::FETCH_ASSOC);
-			
-			$queryEscalacaoTime = "SELECT count(id_partida) as jogosTime FROM jogos_clube_escalacao
-            WHERE id_jogador=? AND (titular = 1 OR entrada_tempo IS NOT NULL)";
-            $stmt = $this->conn->prepare($queryEscalacaoTime);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-            $resultEscalacaoTime = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($resultBase)) $resultBase = $defaultBase;
+                if (!is_array($resultContrato)) $resultContrato = $defaultContrato;
+                if (!is_array($resultTransferencia)) $resultTransferencia = ['inicioContrato' => ''];
+                if (!is_array($resultEscalacaoTime)) $resultEscalacaoTime = ['jogosTime' => 0];
 
-            if (!is_array($resultBase)) $resultBase = [];
-            if (!is_array($resultContrato)) $resultContrato = [];
-            if (!is_array($resultTransferencia)) $resultTransferencia = [];
-            if (!is_array($resultGolsSelecao)) $resultGolsSelecao = ['golsSelecao' => 0];
-            if (!is_array($resultGolsTime)) $resultGolsTime = ['golsTime' => 0];
-            if (!is_array($resultAmarelosSelecao)) $resultAmarelosSelecao = ['amarelosSelecao' => 0];
-            if (!is_array($resultAmarelosTime)) $resultAmarelosTime = ['amarelosTime' => 0];
-            if (!is_array($resultVermelhosSelecao)) $resultVermelhosSelecao = ['vermelhosSelecao' => 0];
-            if (!is_array($resultVermelhosTime)) $resultVermelhosTime = ['vermelhosTime' => 0];
-            if (!is_array($resultEscalacaoTime)) $resultEscalacaoTime = ['jogosTime' => 0];
-
-            $resultTotal = array_merge($resultBase,$resultContrato,$resultTransferencia,$resultGolsSelecao, $resultAmarelosSelecao, $resultVermelhosSelecao, $resultGolsTime, $resultAmarelosTime, $resultVermelhosTime, $resultEscalacaoTime);
-
-            return $resultTotal;
+                return array_merge($resultBase, $resultContrato, $resultTransferencia, $resultEventosSelecao, $resultEventosTime, $resultEscalacaoTime);
+            });
         }
 		
 		function avaliarPersonalidade($idJogador){
-			$idJogador = htmlspecialchars(strip_tags($idJogador));
+			$idJogadorInt = (int)htmlspecialchars(strip_tags((string)$idJogador));
 			
-			$query = "SELECT `ID`, `nome`, (reflexos/soma) as reflexos, (seguranca/soma) as seguranca, (saidas/soma) as saidas, (jogoAereo/soma) as jogoAereo, (lancamentos/soma) as lancamentos, (defesaPenaltis/soma) as defesaPenaltis, (marcacao/soma) as marcacao, (visaoJogo/soma) as visaoJogo, (cruzamentos/soma) as cruzamentos, (tecnica/soma) as tecnica,(finalizacao/soma) as finalizacao, (velocidade/soma) as velocidade, (desarme/soma) as desarme, (movimentacao/soma) as movimentacao, (cabeceamento/soma) as cabeceamento, (controleBola/soma) as controleBola, (faroGol/soma) as faroGol, (forca/soma) as forca FROM `perfis` 
-			UNION
-			SELECT jogador.ID, Nome, (reflexos/soma) as reflexos, (seguranca/soma) as seguranca, (saidas/soma) as saidas, (jogoAereo/soma) as jogoAereo, (lancamentos/soma) as lancamentos, (defesaPenaltis/soma) as defesaPenaltis, (marcacao/soma) as marcacao, (visaoJogo/soma) as visaoJogo, (cruzamentos/soma) as cruzamentos, (tecnica/soma) as tecnica,(finalizacao/soma) as finalizacao, (velocidade/soma) as velocidade, (desarme/soma) as desarme, (movimentacao/soma) as movimentacao, (cabeceamento/soma) as cabeceamento, (controleBola/soma) as controleBola, (faroGol/soma) as faroGol, (forca/soma) as forca FROM (SELECT ID, (reflexos+seguranca+saidas+jogoAereo+lancamentos+defesaPenaltis+marcacao+visaoJogo+cruzamentos+tecnica+finalizacao+velocidade+desarme+movimentacao+cabeceamento+controleBola+faroGol+forca) as soma FROM jogador WHERE ID = ?) t1
-			LEFT JOIN jogador ON jogador.ID = t1.ID";
-			$stmt = $this->conn->prepare($query);
-            $stmt->bindParam(1,$idJogador);
-            $stmt->execute();
-			
-			$array_personalidades = $stmt->fetchAll(PDO::FETCH_ASSOC);
+			$array_personalidades = $this->runWithReconnect(function() use ($idJogadorInt) {
+				$query = "SELECT `ID`, `nome`, (reflexos/soma) as reflexos, (seguranca/soma) as seguranca, (saidas/soma) as saidas, (jogoAereo/soma) as jogoAereo, (lancamentos/soma) as lancamentos, (defesaPenaltis/soma) as defesaPenaltis, (marcacao/soma) as marcacao, (visaoJogo/soma) as visaoJogo, (cruzamentos/soma) as cruzamentos, (tecnica/soma) as tecnica,(finalizacao/soma) as finalizacao, (velocidade/soma) as velocidade, (desarme/soma) as desarme, (movimentacao/soma) as movimentacao, (cabeceamento/soma) as cabeceamento, (controleBola/soma) as controleBola, (faroGol/soma) as faroGol, (forca/soma) as forca FROM `perfis` 
+				UNION
+				SELECT jogador.ID, Nome, (reflexos/soma) as reflexos, (seguranca/soma) as seguranca, (saidas/soma) as saidas, (jogoAereo/soma) as jogoAereo, (lancamentos/soma) as lancamentos, (defesaPenaltis/soma) as defesaPenaltis, (marcacao/soma) as marcacao, (visaoJogo/soma) as visaoJogo, (cruzamentos/soma) as cruzamentos, (tecnica/soma) as tecnica,(finalizacao/soma) as finalizacao, (velocidade/soma) as velocidade, (desarme/soma) as desarme, (movimentacao/soma) as movimentacao, (cabeceamento/soma) as cabeceamento, (controleBola/soma) as controleBola, (faroGol/soma) as faroGol, (forca/soma) as forca FROM (SELECT ID, (reflexos+seguranca+saidas+jogoAereo+lancamentos+defesaPenaltis+marcacao+visaoJogo+cruzamentos+tecnica+finalizacao+velocidade+desarme+movimentacao+cabeceamento+controleBola+faroGol+forca) as soma FROM jogador WHERE ID = ?) t1
+				LEFT JOIN jogador ON jogador.ID = t1.ID";
+				$stmt = $this->conn->prepare($query);
+				$stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+				$stmt->execute();
+				return $stmt->fetchAll(PDO::FETCH_ASSOC);
+			});
 			$array_jogador = array_pop($array_personalidades);
 			$atributos_jogador = array_slice($array_jogador, 2);
 			
@@ -2702,40 +2744,49 @@ return $stmt;
 		}
 
         function readTransferencias($from_record_num,$records_per_page,$idJogador){
-            $idJogador = htmlspecialchars(strip_tags($idJogador));
+            $idJogadorInt = (int)htmlspecialchars(strip_tags((string)$idJogador));
+            $fromInt = max(0, (int)$from_record_num);
+            $limitInt = max(1, (int)$records_per_page);
 
-        $query = "SELECT t.ID as id, o.Nome as nomeOrigem, o.Escudo as escudoOrigem, o.Pais as paisOrigem, o.ID as idOrigem, d.Nome as nomeDestino, d.Escudo as escudoDestino, d.Pais as paisDestino, d.ID as idDestino, t.data, t.valor, l.Nome as nomeLigaOrigem, l.ID as idLigaOrigem, m.Nome as nomeLigaDestino, m.ID as idLigaDestino, p.bandeira as bandeiraOrigem, q.bandeira as bandeiraDestino, t.emprestimo,
-        p.dono as donoOrigem, q.dono as donoDestino
-        FROM transferencias t
-        LEFT JOIN clube o ON t.clubeOrigem = o.ID
-        LEFT JOIN liga l ON o.liga = l.ID
-        LEFT JOIN paises p ON o.Pais = p.ID
-        LEFT JOIN clube d ON t.clubeDestino = d.ID
-        LEFT JOIN liga m ON d.liga = m.ID
-        LEFT JOIN paises q ON d.Pais = q.ID
-        WHERE t.jogador = ? AND t.status_execucao = 1
-        ORDER BY data DESC
-        LIMIT {$from_record_num},{$records_per_page}";
-            $stmt = $this->conn->prepare($query);
-            $stmt->bindParam(1,$idJogador);
+            return $this->runWithReconnect(function() use ($fromInt, $limitInt, $idJogadorInt) {
+                $query = "SELECT t.ID as id, o.Nome as nomeOrigem, o.Escudo as escudoOrigem, o.Pais as paisOrigem, o.ID as idOrigem, d.Nome as nomeDestino, d.Escudo as escudoDestino, d.Pais as paisDestino, d.ID as idDestino, t.data, t.valor, l.Nome as nomeLigaOrigem, l.ID as idLigaOrigem, m.Nome as nomeLigaDestino, m.ID as idLigaDestino, p.bandeira as bandeiraOrigem, q.bandeira as bandeiraDestino, t.emprestimo,
+                p.dono as donoOrigem, q.dono as donoDestino
+                FROM transferencias t
+                LEFT JOIN clube o ON t.clubeOrigem = o.ID
+                LEFT JOIN liga l ON o.liga = l.ID
+                LEFT JOIN paises p ON o.Pais = p.ID
+                LEFT JOIN clube d ON t.clubeDestino = d.ID
+                LEFT JOIN liga m ON d.liga = m.ID
+                LEFT JOIN paises q ON d.Pais = q.ID
+                WHERE t.jogador = ? AND t.status_execucao = 1
+                ORDER BY data DESC
+                LIMIT {$fromInt},{$limitInt}";
+                $stmt = $this->conn->prepare($query);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
 
-            $stmt->execute();
+                $stmt->execute();
 
-            return $stmt;
+                return $stmt;
+            });
 
         }
 
         function countAllTransferencias($idJogador){
-            $idJogador = htmlspecialchars(strip_tags($idJogador));
+            $idJogadorInt = (int)htmlspecialchars(strip_tags((string)$idJogador));
+            if ($idJogadorInt <= 0) {
+                return 0;
+            }
 
-            $query = "SELECT count(*) FROM transferencias WHERE jogador = ? AND status_execucao = 1";
-            $stmt = $this->conn->prepare($query);
-            $stmt->bindParam(1,$idJogador);
+            return $this->runWithReconnect(function() use ($idJogadorInt) {
+                $query = "SELECT count(*) FROM transferencias WHERE jogador = ? AND status_execucao = 1";
+                $stmt = $this->conn->prepare($query);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
 
-            $stmt->execute();
-            $result = $stmt->fetchColumn();
+                $stmt->execute();
+                $result = $stmt->fetchColumn();
 
-            return $result;
+                return $result;
+            });
 
         }
 
@@ -2835,155 +2886,166 @@ return $stmt;
         }
 
         function obterEstatisticasPorClube($idJogador){
-            $idJogador = htmlspecialchars(strip_tags($idJogador));
-            $estats = [];
-
-            // Query games played per club
-            $queryJogos = "SELECT id_time, COUNT(id_partida) as jogos 
-                           FROM jogos_clube_escalacao 
-                           WHERE id_jogador = ? AND (titular = 1 OR entrada_tempo IS NOT NULL OR entrada_minuto IS NOT NULL)
-                           GROUP BY id_time";
-            $stmt = $this->conn->prepare($queryJogos);
-            $stmt->bindParam(1, $idJogador);
-            $stmt->execute();
-            while($row = $stmt->fetch(PDO::FETCH_ASSOC)){
-                $estats[$row['id_time']] = [
-                    'jogos' => (int)$row['jogos'],
-                    'gols' => 0,
-                    'amarelos' => 0,
-                    'vermelhos' => 0
-                ];
+            $idJogadorInt = (int)htmlspecialchars(strip_tags((string)$idJogador));
+            if ($idJogadorInt <= 0) {
+                return [];
             }
 
-            // Query events (goals, cards) per club
-            $queryEventos = "SELECT id_time, tipo, COUNT(id_evento) as qtd 
-                             FROM jogos_clube_eventos 
-                             WHERE id_jogador = ? 
-                             GROUP BY id_time, tipo";
-            $stmt = $this->conn->prepare($queryEventos);
-            $stmt->bindParam(1, $idJogador);
-            $stmt->execute();
-            while($row = $stmt->fetch(PDO::FETCH_ASSOC)){
-                $tipo = (int)$row['tipo']; // 1 = goal, 2 = yellow, 3 = red
-                $id_time = $row['id_time'];
-                
-                if (!isset($estats[$id_time])) {
-                    $estats[$id_time] = [
-                        'jogos' => 0,
+            return $this->runWithReconnect(function() use ($idJogadorInt) {
+                $estats = [];
+
+                // Query games played per club
+                $queryJogos = "SELECT id_time, COUNT(id_partida) as jogos 
+                               FROM jogos_clube_escalacao 
+                               WHERE id_jogador = ? AND (titular = 1 OR entrada_tempo IS NOT NULL OR entrada_minuto IS NOT NULL)
+                               GROUP BY id_time";
+                $stmt = $this->conn->prepare($queryJogos);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+                $stmt->execute();
+                while($row = $stmt->fetch(PDO::FETCH_ASSOC)){
+                    $estats[$row['id_time']] = [
+                        'jogos' => (int)$row['jogos'],
                         'gols' => 0,
                         'amarelos' => 0,
                         'vermelhos' => 0
                     ];
                 }
-                
-                if($tipo == 1) $estats[$id_time]['gols'] = (int)$row['qtd'];
-                if($tipo == 2) $estats[$id_time]['amarelos'] = (int)$row['qtd'];
-                if($tipo == 3) $estats[$id_time]['vermelhos'] = (int)$row['qtd'];
-            }
 
-            return $estats;
+                // Query events (goals, cards) per club
+                $queryEventos = "SELECT id_time, tipo, COUNT(id_evento) as qtd 
+                                 FROM jogos_clube_eventos 
+                                 WHERE id_jogador = ? 
+                                 GROUP BY id_time, tipo";
+                $stmt = $this->conn->prepare($queryEventos);
+                $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
+                $stmt->execute();
+                while($row = $stmt->fetch(PDO::FETCH_ASSOC)){
+                    $tipo = (int)$row['tipo']; // 1 = goal, 2 = yellow, 3 = red
+                    $id_time = $row['id_time'];
+                    
+                    if (!isset($estats[$id_time])) {
+                        $estats[$id_time] = [
+                            'jogos' => 0,
+                            'gols' => 0,
+                            'amarelos' => 0,
+                            'vermelhos' => 0
+                        ];
+                    }
+                    
+                    if($tipo == 1) $estats[$id_time]['gols'] = (int)$row['qtd'];
+                    if($tipo == 2) $estats[$id_time]['amarelos'] = (int)$row['qtd'];
+                    if($tipo == 3) $estats[$id_time]['vermelhos'] = (int)$row['qtd'];
+                }
+
+                return $estats;
+            });
         }
 
         public function buscarUltimasPartidasJogador($idJogador, $limite = 4){
             $idJogador = (int)$idJogador;
             $limite = (int)$limite;
-
-            $query = "
-                SELECT 
-                    j.id as match_id,
-                    j.data as data_jogo,
-                    COALESCE(cl.nome, li.nome, cc.nome, 'Competição') as competicao_nome,
-                    j.timeA_id,
-                    COALESCE(cA.Nome, j.timeA_nome, CONCAT('Time #', j.timeA_id), 'Time A') as timeA_nome,
-                    COALESCE(cA.Escudo, '0.png') as timeA_escudo,
-                    j.timeA_gols,
-                    j.timeB_id,
-                    COALESCE(cB.Nome, j.timeB_nome, CONCAT('Time #', j.timeB_id), 'Time B') as timeB_nome,
-                    COALESCE(cB.Escudo, '0.png') as timeB_escudo,
-                    j.timeB_gols,
-                    j.timeA_penaltis,
-                    j.timeB_penaltis,
-                    j.fase,
-                    j.grupo,
-                    f.nome as fase_nome,
-                    j.simulador_interno,
-                    j.competicao_id,
-                    j.competicao_tipo,
-                    esc.id_time as jogador_time_id,
-                    esc.titular as jogador_titular,
-                    esc.posicao as jogador_posicao,
-                    esc.numero as jogador_numero,
-                    esc.entrada_minuto as jogador_entrada_minuto,
-                    esc.saida_minuto as jogador_saida_minuto
-                FROM jogos_clube_escalacao esc
-                INNER JOIN jogos_clube j ON esc.id_partida = j.id
-                LEFT JOIN clube cA ON j.timeA_id = cA.ID
-                LEFT JOIN clube cB ON j.timeB_id = cB.ID
-                LEFT JOIN fase f ON j.fase = f.id
-                LEFT JOIN competicao_lista cl ON j.competicao_id = cl.id AND j.simulador_interno = 1
-                LEFT JOIN liga li ON j.competicao_id = li.id AND (j.simulador_interno = 0 OR j.simulador_interno IS NULL) AND j.competicao_tipo = 0
-                LEFT JOIN campeonatos_clube cc ON j.competicao_id = cc.id AND (j.simulador_interno = 0 OR j.simulador_interno IS NULL) AND j.competicao_tipo = 1
-                WHERE esc.id_jogador = :idJogador
-                  AND j.status = 1
-                  AND (
-                      (j.timeA_penaltis IS NULL AND DATE_ADD(j.data, INTERVAL 120 MINUTE) <= NOW())
-                      OR
-                      (j.timeA_penaltis IS NOT NULL AND DATE_ADD(j.data, INTERVAL 150 MINUTE) <= NOW())
-                  )
-                ORDER BY j.data DESC, j.id DESC
-                LIMIT :limite
-            ";
-
-            $stmt = $this->conn->prepare($query);
-            $stmt->bindParam(':idJogador', $idJogador, PDO::PARAM_INT);
-            $stmt->bindParam(':limite', $limite, PDO::PARAM_INT);
-            $stmt->execute();
-            $partidas = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-            if (!empty($partidas)) {
-                $matchIds = array_map(function($p) { return (int)$p['match_id']; }, $partidas);
-                $inMatches = implode(',', array_unique($matchIds));
-
-                $queryEvents = "
-                    SELECT id_jogo, tipo, minutos, tempo
-                    FROM jogos_clube_eventos
-                    WHERE id_jogador = :idJogador AND id_jogo IN ($inMatches)
-                    ORDER BY tempo ASC, minutos ASC
-                ";
-                $stmtEv = $this->conn->prepare($queryEvents);
-                $stmtEv->bindParam(':idJogador', $idJogador, PDO::PARAM_INT);
-                $stmtEv->execute();
-                
-                $eventosPorJogo = [];
-                while ($ev = $stmtEv->fetch(PDO::FETCH_ASSOC)) {
-                    $mId = (int)$ev['id_jogo'];
-                    if (!isset($eventosPorJogo[$mId])) {
-                        $eventosPorJogo[$mId] = [
-                            'gols' => [],
-                            'amarelos' => [],
-                            'vermelhos' => []
-                        ];
-                    }
-                    $tipo = (int)$ev['tipo'];
-                    $min = (int)$ev['minutos'];
-                    if ($tipo === 1) {
-                        $eventosPorJogo[$mId]['gols'][] = $min;
-                    } elseif ($tipo === 2) {
-                        $eventosPorJogo[$mId]['amarelos'][] = $min;
-                    } elseif ($tipo === 3) {
-                        $eventosPorJogo[$mId]['vermelhos'][] = $min;
-                    }
-                }
-
-                foreach ($partidas as &$p) {
-                    $mId = (int)$p['match_id'];
-                    $p['gols_jogador'] = isset($eventosPorJogo[$mId]['gols']) ? $eventosPorJogo[$mId]['gols'] : [];
-                    $p['amarelos_jogador'] = isset($eventosPorJogo[$mId]['amarelos']) ? $eventosPorJogo[$mId]['amarelos'] : [];
-                    $p['vermelhos_jogador'] = isset($eventosPorJogo[$mId]['vermelhos']) ? $eventosPorJogo[$mId]['vermelhos'] : [];
-                }
+            if ($idJogador <= 0 || $limite <= 0) {
+                return [];
             }
 
-            return $partidas;
+            return $this->runWithReconnect(function() use ($idJogador, $limite) {
+                $query = "
+                    SELECT 
+                        j.id as match_id,
+                        j.data as data_jogo,
+                        COALESCE(cl.nome, li.nome, cc.nome, 'Competição') as competicao_nome,
+                        j.timeA_id,
+                        COALESCE(cA.Nome, j.timeA_nome, CONCAT('Time #', j.timeA_id), 'Time A') as timeA_nome,
+                        COALESCE(cA.Escudo, '0.png') as timeA_escudo,
+                        j.timeA_gols,
+                        j.timeB_id,
+                        COALESCE(cB.Nome, j.timeB_nome, CONCAT('Time #', j.timeB_id), 'Time B') as timeB_nome,
+                        COALESCE(cB.Escudo, '0.png') as timeB_escudo,
+                        j.timeB_gols,
+                        j.timeA_penaltis,
+                        j.timeB_penaltis,
+                        j.fase,
+                        j.grupo,
+                        f.nome as fase_nome,
+                        j.simulador_interno,
+                        j.competicao_id,
+                        j.competicao_tipo,
+                        esc.id_time as jogador_time_id,
+                        esc.titular as jogador_titular,
+                        esc.posicao as jogador_posicao,
+                        esc.numero as jogador_numero,
+                        esc.entrada_minuto as jogador_entrada_minuto,
+                        esc.saida_minuto as jogador_saida_minuto
+                    FROM jogos_clube_escalacao esc
+                    INNER JOIN jogos_clube j ON esc.id_partida = j.id
+                    LEFT JOIN clube cA ON j.timeA_id = cA.ID
+                    LEFT JOIN clube cB ON j.timeB_id = cB.ID
+                    LEFT JOIN fase f ON j.fase = f.id
+                    LEFT JOIN competicao_lista cl ON j.competicao_id = cl.id AND j.simulador_interno = 1
+                    LEFT JOIN liga li ON j.competicao_id = li.id AND (j.simulador_interno = 0 OR j.simulador_interno IS NULL) AND j.competicao_tipo = 0
+                    LEFT JOIN campeonatos_clube cc ON j.competicao_id = cc.id AND (j.simulador_interno = 0 OR j.simulador_interno IS NULL) AND j.competicao_tipo = 1
+                    WHERE esc.id_jogador = :idJogador
+                      AND j.status = 1
+                      AND (
+                          (j.timeA_penaltis IS NULL AND DATE_ADD(j.data, INTERVAL 120 MINUTE) <= NOW())
+                          OR
+                          (j.timeA_penaltis IS NOT NULL AND DATE_ADD(j.data, INTERVAL 150 MINUTE) <= NOW())
+                      )
+                    ORDER BY j.data DESC, j.id DESC
+                    LIMIT :limite
+                ";
+
+                $stmt = $this->conn->prepare($query);
+                $stmt->bindParam(':idJogador', $idJogador, PDO::PARAM_INT);
+                $stmt->bindParam(':limite', $limite, PDO::PARAM_INT);
+                $stmt->execute();
+                $partidas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+                if (!empty($partidas)) {
+                    $matchIds = array_map(function($p) { return (int)$p['match_id']; }, $partidas);
+                    $inMatches = implode(',', array_unique($matchIds));
+
+                    $queryEvents = "
+                        SELECT id_jogo, tipo, minutos, tempo
+                        FROM jogos_clube_eventos
+                        WHERE id_jogador = :idJogador AND id_jogo IN ($inMatches)
+                        ORDER BY tempo ASC, minutos ASC
+                    ";
+                    $stmtEv = $this->conn->prepare($queryEvents);
+                    $stmtEv->bindParam(':idJogador', $idJogador, PDO::PARAM_INT);
+                    $stmtEv->execute();
+                    
+                    $eventosPorJogo = [];
+                    while ($ev = $stmtEv->fetch(PDO::FETCH_ASSOC)) {
+                        $mId = (int)$ev['id_jogo'];
+                        if (!isset($eventosPorJogo[$mId])) {
+                            $eventosPorJogo[$mId] = [
+                                'gols' => [],
+                                'amarelos' => [],
+                                'vermelhos' => []
+                            ];
+                        }
+                        $tipo = (int)$ev['tipo'];
+                        $min = (int)$ev['minutos'];
+                        if ($tipo === 1) {
+                            $eventosPorJogo[$mId]['gols'][] = $min;
+                        } elseif ($tipo === 2) {
+                            $eventosPorJogo[$mId]['amarelos'][] = $min;
+                        } elseif ($tipo === 3) {
+                            $eventosPorJogo[$mId]['vermelhos'][] = $min;
+                        }
+                    }
+
+                    foreach ($partidas as &$p) {
+                        $mId = (int)$p['match_id'];
+                        $p['gols_jogador'] = isset($eventosPorJogo[$mId]['gols']) ? $eventosPorJogo[$mId]['gols'] : [];
+                        $p['amarelos_jogador'] = isset($eventosPorJogo[$mId]['amarelos']) ? $eventosPorJogo[$mId]['amarelos'] : [];
+                        $p['vermelhos_jogador'] = isset($eventosPorJogo[$mId]['vermelhos']) ? $eventosPorJogo[$mId]['vermelhos'] : [];
+                    }
+                }
+
+                return $partidas;
+            });
         }
 
         function desconvocarSub21ForaIdade(){
