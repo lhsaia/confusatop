@@ -15,12 +15,38 @@ class Tecnico{
     public $pais;
     public $sexo;
     public $externalID;
+    public $idJogador;
+    public $foto;
+    private static $schemaChecked = false;
 
     public function __construct($db){
         $this->conn = $db;
-        $this->ensureDataFalecimentoColumn();
-        $this->ensureReferenciaColumn();
-        $this->ensureExternalIDColumn();
+        if (!self::$schemaChecked) {
+            $this->ensureDataFalecimentoColumn();
+            $this->ensureReferenciaColumn();
+            $this->ensureExternalIDColumn();
+            $this->ensureIdJogadorColumn();
+            self::$schemaChecked = true;
+        }
+    }
+
+    private function ensureIdJogadorColumn() {
+        try {
+            $this->conn->exec("ALTER TABLE " . $this->table_name . " ADD COLUMN IF NOT EXISTS id_jogador INT(11) DEFAULT NULL");
+        } catch (Exception $e) {
+            try {
+                $check = $this->conn->query("SHOW COLUMNS FROM " . $this->table_name . " LIKE 'id_jogador'");
+                if ($check && $check->rowCount() == 0) {
+                    $this->conn->exec("ALTER TABLE " . $this->table_name . " ADD COLUMN id_jogador INT(11) DEFAULT NULL");
+                }
+            } catch (Exception $ex) {}
+        }
+        try {
+            $idx = $this->conn->query("SHOW INDEX FROM " . $this->table_name . " WHERE Key_name = 'idx_tecnico_id_jogador'");
+            if ($idx && $idx->rowCount() == 0) {
+                $this->conn->exec("ALTER TABLE " . $this->table_name . " ADD UNIQUE INDEX idx_tecnico_id_jogador (id_jogador)");
+            }
+        } catch (Exception $e) {}
     }
 
     private function ensureExternalIDColumn() {
@@ -75,11 +101,11 @@ class Tecnico{
     // criar time
     function create($fromScratch = null){
 
-        //escrever query
+        $fotoSql = (!empty($this->foto)) ? ", foto=:foto" : "";
         $query = "INSERT INTO
                     " . $this->table_name . "
                 SET
-                    Nome=:nome, Nascimento=:nascimento, Nivel=:nivel, Mentalidade=:mentalidade, Estilo=:estilo, Pais=:pais, Sexo=:sexo, referencia='', externalID=:externalID ";
+                    Nome=:nome, Nascimento=:nascimento, Nivel=:nivel, Mentalidade=:mentalidade, Estilo=:estilo, Pais=:pais, Sexo=:sexo, referencia='', externalID=:externalID, id_jogador=:idJogador" . $fotoSql . " ";
 
         $stmt = $this->conn->prepare($query);
 
@@ -92,6 +118,7 @@ class Tecnico{
         $this->pais = htmlspecialchars(strip_tags((string)($this->pais ?? '')));
         $this->sexo = htmlspecialchars(strip_tags((string)($this->sexo ?? '')));
         $this->externalID = ($this->externalID !== null && $this->externalID !== '') ? (int)$this->externalID : null;
+        $idJogVal = ($this->idJogador !== null && (int)$this->idJogador > 0) ? (int)$this->idJogador : null;
 
         // bind values
         $stmt->bindParam(":nome", $this->nome);
@@ -107,6 +134,11 @@ class Tecnico{
         $stmt->bindParam(":pais", $this->pais);
         $stmt->bindParam(":sexo", $this->sexo);
         $stmt->bindParam(":externalID", $this->externalID);
+        $stmt->bindValue(":idJogador", $idJogVal, $idJogVal !== null ? PDO::PARAM_INT : PDO::PARAM_NULL);
+        if (!empty($this->foto)) {
+            $fotoClean = htmlspecialchars(strip_tags((string)$this->foto));
+            $stmt->bindValue(":foto", $fotoClean);
+        }
 
         if($stmt->execute()){
             $this->id = (int)$this->conn->lastInsertId();
@@ -923,7 +955,7 @@ class Tecnico{
             return $stmt;
         }
 
-        function falecer($idTecnico, $idClube = null, $dataFalecimento = null){
+        function falecer($idTecnico, $idClube = null, $dataFalecimento = null, $propagarVinculo = true){
             $idTecnico = htmlspecialchars(strip_tags((string)$idTecnico));
             if (empty($dataFalecimento)) {
                 $dataFalecimento = date('Y-m-d');
@@ -960,6 +992,19 @@ class Tecnico{
             $stmtLimpar = $this->conn->prepare($queryLimparContratos);
             $stmtLimpar->bindParam(1, $idTecnico);
             $stmtLimpar->execute();
+
+            if ($propagarVinculo) {
+                try {
+                    $stmtVinc = $this->conn->prepare("SELECT id_jogador FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+                    $stmtVinc->execute([(int)$idTecnico]);
+                    $idJog = (int)$stmtVinc->fetchColumn();
+                    if ($idJog > 0) {
+                        require_once __DIR__ . '/jogador.php';
+                        $jog = new Jogador($this->conn);
+                        $jog->falecer($idJog, null, $dataFalecimento, false);
+                    }
+                } catch (Exception $e) {}
+            }
 
             if($error_count > 0){
                 return false;
@@ -1253,6 +1298,17 @@ class Tecnico{
                 $stmtLimpar = $this->conn->prepare($queryLimparContratos);
                 $stmtLimpar->bindParam(1, $idTecnico);
                 $stmtLimpar->execute();
+
+                try {
+                    $stmtVinc = $this->conn->prepare("SELECT t.id_jogador, j.disponibilidade FROM " . $this->table_name . " t INNER JOIN jogador j ON j.ID = t.id_jogador WHERE t.ID = ? LIMIT 1");
+                    $stmtVinc->execute([(int)$idTecnico]);
+                    $rowVinc = $stmtVinc->fetch(PDO::FETCH_ASSOC);
+                    if ($rowVinc && (int)$rowVinc['id_jogador'] > 0 && (int)$rowVinc['disponibilidade'] !== -3) {
+                        require_once __DIR__ . '/jogador.php';
+                        $jog = new Jogador($this->conn);
+                        $jog->falecer((int)$rowVinc['id_jogador'], null, $dataFalecimento, false);
+                    }
+                } catch (Exception $e) {}
             }
 			
 			if($error_count == 0){
@@ -1531,6 +1587,7 @@ class Tecnico{
                              FLOOR((DATEDIFF(CURDATE(), t.Nascimento))/365) as idade, 
                              t.Nivel as nivel, t.Mentalidade as mentalidade, t.Estilo as estilo, 
                              t.Sexo as sexo, t.foto as foto, t.disponibilidade as disponibilidade, t.data_falecimento as data_falecimento, t.referencia as referencia,
+                             t.id_jogador as idJogador,
                              p.nome as Pais, p.bandeira as bandeiraPais, p.sigla as siglaPais, p.dono as donoPais 
                       FROM " . $this->table_name . " t 
                       LEFT JOIN paises p ON t.Pais = p.id 
@@ -1544,9 +1601,29 @@ class Tecnico{
             $resultBase = [
                 'id' => 0, 'nome' => '', 'idPais' => 0, 'nascimento' => '', 'idade' => 0,
                 'nivel' => 0, 'mentalidade' => 0, 'estilo' => 0, 'sexo' => 0, 'foto' => '',
-                'disponibilidade' => 1, 'data_falecimento' => null, 'referencia' => null,
+                'disponibilidade' => 1, 'data_falecimento' => null, 'referencia' => null, 'idJogador' => null,
                 'Pais' => '', 'bandeiraPais' => '', 'siglaPais' => '', 'donoPais' => 0
             ];
+        }
+
+        $jogadorVinculado = null;
+        if (!empty($resultBase['idJogador'])) {
+            $queryJog = "SELECT j.ID as id, j.Nome as nome, j.Nascimento as nascimento, j.foto as foto,
+                                j.disponibilidade as disponibilidade, j.Nivel as nivel, j.StringPosicoes as stringPosicoes,
+                                j.data_falecimento as data_falecimento,
+                                p.nome as pais, p.bandeira as bandeiraPais,
+                                cj.clube as idClube, cl.Nome as clube, cl.Escudo as escudoClube
+                         FROM jogador j
+                         LEFT JOIN paises p ON j.Pais = p.id
+                         LEFT JOIN contratos_jogador cj ON cj.jogador = j.ID AND cj.tipoContrato = 0
+                         LEFT JOIN clube cl ON cl.ID = cj.clube
+                         WHERE j.ID = ? LIMIT 0,1";
+            $stmtJog = $this->conn->prepare($queryJog);
+            $stmtJog->execute([(int)$resultBase['idJogador']]);
+            $rowJog = $stmtJog->fetch(PDO::FETCH_ASSOC);
+            if ($rowJog) {
+                $jogadorVinculado = $rowJog;
+            }
         }
 
         $queryContrato = 'SELECT c.clube as idTime, cl.Nome as time, cl.Escudo as escudoTime, cl.Pais as paisTime,
@@ -1583,7 +1660,10 @@ class Tecnico{
 
         $inicioContrato = $resultTransf['inicioContrato'] ?? '';
 
-        return array_merge($resultBase, $resultContrato, ['inicioContrato' => $inicioContrato]);
+        return array_merge($resultBase, $resultContrato, [
+            'inicioContrato' => $inicioContrato,
+            'jogadorVinculado' => $jogadorVinculado
+        ]);
     }
 
     function readAllTransferencias($idTecnico, $from_record_num = 0, $records_per_page = 100){
@@ -1638,6 +1718,175 @@ class Tecnico{
             }
             return false;
         }
+    }
+
+    public function buscarPorIdJogador($idJogador) {
+        $idJogador = (int)$idJogador;
+        if ($idJogador <= 0) {
+            return null;
+        }
+        $query = "SELECT t.ID as id, t.Nome as nome, t.Nascimento as nascimento, t.foto as foto,
+                         t.Nivel as nivel, t.Mentalidade as mentalidade, t.Estilo as estilo,
+                         t.disponibilidade as disponibilidade, t.data_falecimento as data_falecimento,
+                         ct.clube as idTime, cl.Nome as time, cl.Escudo as escudoTime
+                  FROM " . $this->table_name . " t
+                  LEFT JOIN contratos_tecnico ct ON ct.tecnico = t.ID AND ct.tipoContrato = 0
+                  LEFT JOIN clube cl ON cl.ID = ct.clube
+                  WHERE t.id_jogador = ?
+                  LIMIT 0,1";
+        $stmt = $this->conn->prepare($query);
+        $stmt->execute([$idJogador]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $row ? $row : null;
+    }
+
+    public static function sugerirAtributosPorJogador($jogadorRow) {
+        $nivelJog = isset($jogadorRow['Nivel']) ? (float)$jogadorRow['Nivel'] : (isset($jogadorRow['nivel']) ? (float)$jogadorRow['nivel'] : 60);
+        $nivelTec = (int)round($nivelJog / 10);
+        if ($nivelTec < 1) {
+            $nivelTec = 1;
+        }
+        if ($nivelTec > 10) {
+            $nivelTec = 10;
+        }
+
+        $posStr = isset($jogadorRow['StringPosicoes']) ? $jogadorRow['StringPosicoes'] : (isset($jogadorRow['stringPosicoes']) ? $jogadorRow['stringPosicoes'] : '');
+        $posStr = str_pad((string)$posStr, 15, '0');
+
+        $defesa = 0;
+        for ($i = 0; $i <= 4; $i++) {
+            if ($posStr[$i] === '1') {
+                $defesa++;
+            }
+        }
+        $meio = 0;
+        for ($i = 5; $i <= 10; $i++) {
+            if ($posStr[$i] === '1') {
+                $meio++;
+            }
+        }
+        $ataque = 0;
+        for ($i = 11; $i <= 14; $i++) {
+            if ($posStr[$i] === '1') {
+                $ataque++;
+            }
+        }
+
+        $visao = (int)($jogadorRow['VisaoJogo'] ?? 0);
+        $cruzamentos = (int)($jogadorRow['Cruzamentos'] ?? 0);
+        $finalizacao = (int)($jogadorRow['Finalizacao'] ?? 0);
+
+        $mentalidade = 3;
+        $estilo = 3;
+
+        if ($ataque > 0 && $ataque >= $meio && $ataque >= $defesa) {
+            $mentalidade = 4;
+            $estilo = ($cruzamentos > $finalizacao) ? 4 : 5;
+        } elseif ($defesa > 0 && $defesa >= $meio && $defesa >= $ataque) {
+            $mentalidade = 2;
+            $estilo = ($visao >= 65) ? 2 : 1;
+        } elseif ($meio > 0) {
+            $mentalidade = 3;
+            $estilo = ($cruzamentos > $visao) ? 4 : 2;
+        }
+
+        return [
+            'nivel' => $nivelTec,
+            'mentalidade' => $mentalidade,
+            'estilo' => $estilo
+        ];
+    }
+
+    public function copiarFotoDeJogador($fotoJogador, $idJogador) {
+        $fotoJogador = basename(trim((string)$fotoJogador));
+        $placeholders = ['avatar.png', 'player.png', 'default.png', 'man.png', 'woman.png', 'manager.png', ''];
+        if (in_array(strtolower($fotoJogador), $placeholders, true)) {
+            return null;
+        }
+
+        $docRoot = rtrim((string)($_SERVER['DOCUMENT_ROOT'] ?? dirname(__DIR__)), '/\\');
+        $origem = $docRoot . '/images/jogadores/' . $fotoJogador;
+        if (!is_file($origem)) {
+            return null;
+        }
+
+        $dirDestino = $docRoot . '/images/tecnicos';
+        if (!is_dir($dirDestino)) {
+            @mkdir($dirDestino, 0755, true);
+        }
+
+        $novoNome = 'exjog_' . (int)$idJogador . '_' . $fotoJogador;
+        $destino = $dirDestino . '/' . $novoNome;
+        if (@copy($origem, $destino)) {
+            return $novoNome;
+        }
+        return null;
+    }
+
+    public function vincularJogador($idTecnico, $idJogador, $syncNascimento = 'manter') {
+        $idTecnico = (int)$idTecnico;
+        $idJogador = (int)$idJogador;
+
+        if ($idTecnico <= 0 || $idJogador <= 0) {
+            return ['success' => false, 'error' => 'Identificadores inválidos para vínculo.'];
+        }
+
+        $stmtTec = $this->conn->prepare("SELECT ID, Nascimento, disponibilidade, data_falecimento, id_jogador FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+        $stmtTec->execute([$idTecnico]);
+        $tecRow = $stmtTec->fetch(PDO::FETCH_ASSOC);
+        if (!$tecRow) {
+            return ['success' => false, 'error' => 'Técnico não encontrado.'];
+        }
+
+        $stmtJog = $this->conn->prepare("SELECT ID, Nascimento, disponibilidade, data_falecimento FROM jogador WHERE ID = ? LIMIT 1");
+        $stmtJog->execute([$idJogador]);
+        $jogRow = $stmtJog->fetch(PDO::FETCH_ASSOC);
+        if (!$jogRow) {
+            return ['success' => false, 'error' => 'Jogador não encontrado.'];
+        }
+
+        $stmtDup = $this->conn->prepare("SELECT ID FROM " . $this->table_name . " WHERE id_jogador = ? AND ID <> ? LIMIT 1");
+        $stmtDup->execute([$idJogador, $idTecnico]);
+        if ($stmtDup->fetchColumn()) {
+            return ['success' => false, 'error' => 'Este jogador já está vinculado a outro técnico.'];
+        }
+
+        $stmtUpd = $this->conn->prepare("UPDATE " . $this->table_name . " SET id_jogador = ? WHERE ID = ?");
+        if (!$stmtUpd->execute([$idJogador, $idTecnico])) {
+            return ['success' => false, 'error' => 'Erro ao gravar vínculo no banco de dados.'];
+        }
+
+        if ($syncNascimento === 'jogador' && !empty($jogRow['Nascimento']) && $jogRow['Nascimento'] !== '0000-00-00') {
+            $stmtNasc = $this->conn->prepare("UPDATE " . $this->table_name . " SET Nascimento = ? WHERE ID = ?");
+            $stmtNasc->execute([$jogRow['Nascimento'], $idTecnico]);
+        } elseif ($syncNascimento === 'tecnico' && !empty($tecRow['Nascimento']) && $tecRow['Nascimento'] !== '0000-00-00') {
+            $stmtNasc = $this->conn->prepare("UPDATE jogador SET Nascimento = ? WHERE ID = ?");
+            $stmtNasc->execute([$tecRow['Nascimento'], $idJogador]);
+        }
+
+        $tecFalecido = ((int)$tecRow['disponibilidade'] === -3 || !empty($tecRow['data_falecimento']));
+        $jogFalecido = ((int)$jogRow['disponibilidade'] === -3 || !empty($jogRow['data_falecimento']));
+
+        if ($jogFalecido && !$tecFalecido) {
+            $dataFalec = !empty($jogRow['data_falecimento']) ? $jogRow['data_falecimento'] : date('Y-m-d');
+            $this->falecer($idTecnico, null, $dataFalec, false);
+        } elseif ($tecFalecido && !$jogFalecido) {
+            $dataFalec = !empty($tecRow['data_falecimento']) ? $tecRow['data_falecimento'] : date('Y-m-d');
+            require_once __DIR__ . '/jogador.php';
+            $jogObj = new Jogador($this->conn);
+            $jogObj->falecer($idJogador, null, $dataFalec, false);
+        }
+
+        return ['success' => true];
+    }
+
+    public function desvincularJogador($idTecnico) {
+        $idTecnico = (int)$idTecnico;
+        if ($idTecnico <= 0) {
+            return false;
+        }
+        $stmt = $this->conn->prepare("UPDATE " . $this->table_name . " SET id_jogador = NULL WHERE ID = ?");
+        return $stmt->execute([$idTecnico]);
     }
 
 }

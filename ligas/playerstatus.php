@@ -20,6 +20,7 @@ require_once($_SERVER['DOCUMENT_ROOT']."/config/database.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/paises.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/usuarios.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/jogador.php");
+require_once($_SERVER['DOCUMENT_ROOT']."/objetos/tecnico.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/liga.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
@@ -30,6 +31,7 @@ $db = $database->getConnection();
 
 $pais = new Pais($db);
 $jogador = new Jogador($db);
+$tecnicoObj = new Tecnico($db);
 $time = new Time($db);
 $liga = new Liga($db);
 
@@ -79,6 +81,9 @@ $isAdmin = (!empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] 
 
 $estatisticas_clube = $jogadorValido ? $jogador->obterEstatisticasPorClube($id_jogador) : [];
 $personalidade = $jogador->avaliarPersonalidade($id_jogador);
+$tecnicoVinculado = $jogadorValido ? $tecnicoObj->buscarPorIdJogador($id_jogador) : null;
+$sugestaoTecnico = $jogadorValido ? Tecnico::sugerirAtributosPorJogador($info) : ['nivel' => 6, 'mentalidade' => 3, 'estilo' => 3];
+$podeGerenciarCarreira = ($jogadorValido && ($donoLogado || $isAdmin));
 
 if($isGoleiro){
 	$attribute_array = adjustAttributes(true, $info['Nivel'], 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, $info['Reflexos'], $info['Seguranca'],  $info['Saidas'],  $info['JogoAereo'],  $info['Lancamentos'],  $info['DefesaPenaltis']);
@@ -447,6 +452,33 @@ if ($id_time == 0) {
 } else {
     echo "<h3><a href='paisstatus.php?country=".$pais_time."'><img class='smallthumb' src='/images/bandeiras/{$bandeira_pais_time}'>&nbsp" . $nome_pais_time ."</a><a href='leaguestatus.php?league=".$id_liga."'> - <img class='smallthumb' src='/images/ligas/{$logo_liga}'>&nbsp" . $liga_time ." (tier {$tier_liga})</a><a href='teamstatus.php?team=".$id_time."'> - <img class='smallthumb' src='/images/escudos/{$escudo_time}'>&nbsp".$time_jogador." </a></h3> ";
 }
+if ($tecnicoVinculado) {
+    $statusTecLabel = 'Sem clube';
+    if ((int)$tecnicoVinculado['disponibilidade'] === -3 || !empty($tecnicoVinculado['data_falecimento'])) {
+        $statusTecLabel = 'Falecido';
+    } elseif ((int)$tecnicoVinculado['disponibilidade'] === -1) {
+        $statusTecLabel = 'Aposentado';
+    } elseif (!empty($tecnicoVinculado['idTime']) && (int)$tecnicoVinculado['idTime'] > 0) {
+        $statusTecLabel = htmlspecialchars($tecnicoVinculado['time']);
+    }
+    echo "<div class='vinculo-carreira-bar'>";
+    echo "  <a href='/ligas/coachstatus.php?coach=" . (int)$tecnicoVinculado['id'] . "' class='vinculo-carreira-link'>";
+    echo "    <span class='material-symbols-outlined'>sports</span>";
+    echo "    <span>Carreira como Técnico: <strong>" . $statusTecLabel . "</strong></span>";
+    echo "    <span class='material-symbols-outlined vinculo-arrow'>arrow_forward</span>";
+    echo "  </a>";
+    if ($podeGerenciarCarreira) {
+        echo "  <button type='button' class='btn-desvincular-carreira' onclick='desvincularTecnico(" . (int)$tecnicoVinculado['id'] . ")' title='Desvincular perfil de técnico'><span class='material-symbols-outlined'>link_off</span></button>";
+    }
+    echo "</div>";
+} elseif ($podeGerenciarCarreira && !$isFalecido) {
+    echo "<div class='vinculo-carreira-bar'>";
+    echo "  <button type='button' class='btn-tornar-tecnico' onclick='abrirModalTornarTecnico()'>";
+    echo "    <span class='material-symbols-outlined'>sports</span>";
+    echo "    <span>Tornar Técnico</span>";
+    echo "  </button>";
+    echo "</div>";
+}
 echo "</div>";
 $fotoClass = $isFalecido ? 'margin-left foto-falecido' : 'margin-left';
 echo "<div id='quadro-foto'><img id='bandeiraGrande' class='{$fotoClass}' src='/images/jogadores/".$foto_jogador."' height='100px'></div>";
@@ -796,7 +828,7 @@ if ($jogadorValido) {
 echo "<div style='clear:both; float:center'></div>";
 echo "<hr>";
 echo "<p align='center'>Transferências</p>";
-if (($donoLogado || $isAdmin) && !$isFalecido) {
+if ($donoLogado || $isAdmin) {
     echo "<div align='center' style='margin-bottom: 15px;'>";
     echo "<button type='button' onclick='abrirModalNovo()' class='btn-historico'>+ Adicionar Transferência Histórica</button>";
     echo "</div>";
@@ -1103,6 +1135,308 @@ if ($donoLogado || $isAdmin) {
             alert('Erro ao enviar requisição.');
         });
     });
+    </script>
+    <?php
+}
+
+if ($podeGerenciarCarreira && !$tecnicoVinculado && !$isFalecido) {
+    $nascRawJogador = (!empty($info['nascimento']) && $info['nascimento'] !== '0000-00-00') ? $info['nascimento'] : '';
+    $nascFmtJogador = (!empty($nascRawJogador)) ? date('d/m/Y', strtotime($nascRawJogador)) : '-';
+    ?>
+    <div id="modalTornarTecnico" class="modal modal-carreira-overlay">
+      <div class="modal-content modal-carreira-box">
+        <div class="modal-carreira-header">
+          <h3><span class="material-symbols-outlined">sports</span> Tornar Técnico</h3>
+          <button type="button" class="btn-modal-fechar" onclick="fecharModalTornarTecnico()" aria-label="Fechar">&times;</button>
+        </div>
+
+        <div class="modal-carreira-tabs">
+          <button type="button" class="carreira-tab-btn active" data-tab="criar" onclick="trocarAbaCarreira('criar')">Criar novo técnico</button>
+          <button type="button" class="carreira-tab-btn" data-tab="vincular" onclick="trocarAbaCarreira('vincular')">Vincular a técnico existente</button>
+        </div>
+
+        <div id="abaCarreiraCriar" class="carreira-tab-panel active">
+          <form id="formCriarTecnicoDeJogador">
+            <input type="hidden" name="action" value="criar_de_jogador">
+            <input type="hidden" name="idJogador" value="<?php echo (int)$id_jogador; ?>">
+
+            <div class="carreira-form-grid">
+              <div class="carreira-form-group full">
+                <label for="tecNomeModal">Nome como Técnico</label>
+                <input type="text" id="tecNomeModal" name="nome" value="<?php echo htmlspecialchars($nome_jogador); ?>" required>
+              </div>
+              <div class="carreira-form-group">
+                <label for="tecNascModal">Nascimento</label>
+                <input type="date" id="tecNascModal" name="nascimento" value="<?php echo htmlspecialchars($nascRawJogador); ?>" required>
+              </div>
+              <div class="carreira-form-group">
+                <label for="tecSexoModal">Gênero</label>
+                <select id="tecSexoModal" name="sexo">
+                  <option value="0" <?php echo ((int)($info['sexo'] ?? 0) === 0) ? 'selected' : ''; ?>>Masculino</option>
+                  <option value="1" <?php echo ((int)($info['sexo'] ?? 0) === 1) ? 'selected' : ''; ?>>Feminino</option>
+                </select>
+              </div>
+              <div class="carreira-form-group full">
+                <label for="tecPaisModal">Nacionalidade</label>
+                <select id="tecPaisModal" name="pais" required>
+                  <?php
+                  $stmtPaisesModal = $pais->read();
+                  while ($rowPaisM = $stmtPaisesModal->fetch(PDO::FETCH_ASSOC)) {
+                      $selP = ((int)$rowPaisM['id'] === (int)$id_pais) ? 'selected' : '';
+                      echo "<option value='{$rowPaisM['id']}' {$selP}>" . htmlspecialchars($rowPaisM['nome']) . "</option>";
+                  }
+                  ?>
+                </select>
+              </div>
+              <div class="carreira-form-group">
+                <label for="tecNivelModal">Nível (1 a 10)</label>
+                <input type="number" id="tecNivelModal" name="nivel" min="1" max="10" value="<?php echo (int)$sugestaoTecnico['nivel']; ?>" required>
+              </div>
+              <div class="carreira-form-group">
+                <label for="tecMentalidadeModal">Mentalidade</label>
+                <select id="tecMentalidadeModal" name="mentalidade">
+                  <option value="1" <?php echo ($sugestaoTecnico['mentalidade'] == 1) ? 'selected' : ''; ?>>Retranca</option>
+                  <option value="2" <?php echo ($sugestaoTecnico['mentalidade'] == 2) ? 'selected' : ''; ?>>Defensiva</option>
+                  <option value="3" <?php echo ($sugestaoTecnico['mentalidade'] == 3) ? 'selected' : ''; ?>>Balanceada</option>
+                  <option value="4" <?php echo ($sugestaoTecnico['mentalidade'] == 4) ? 'selected' : ''; ?>>Ofensiva</option>
+                  <option value="5" <?php echo ($sugestaoTecnico['mentalidade'] == 5) ? 'selected' : ''; ?>>Ataque Total</option>
+                </select>
+              </div>
+              <div class="carreira-form-group full">
+                <label for="tecEstiloModal">Estilo de Jogo</label>
+                <select id="tecEstiloModal" name="estilo">
+                  <option value="1" <?php echo ($sugestaoTecnico['estilo'] == 1) ? 'selected' : ''; ?>>Explorar contra-ataques</option>
+                  <option value="2" <?php echo ($sugestaoTecnico['estilo'] == 2) ? 'selected' : ''; ?>>Cadenciar o jogo</option>
+                  <option value="3" <?php echo ($sugestaoTecnico['estilo'] == 3) ? 'selected' : ''; ?>>Neutro</option>
+                  <option value="4" <?php echo ($sugestaoTecnico['estilo'] == 4) ? 'selected' : ''; ?>>Atacar pelas laterais</option>
+                  <option value="5" <?php echo ($sugestaoTecnico['estilo'] == 5) ? 'selected' : ''; ?>>Impôr ritmo ofensivo</option>
+                </select>
+              </div>
+            </div>
+
+            <p class="carreira-hint">Nível, mentalidade e estilo são sugestões baseadas no perfil de atleta — você pode ajustar livremente antes de confirmar.</p>
+
+            <div class="carreira-checks">
+              <label class="carreira-check-item">
+                <input type="checkbox" name="copiar_foto" value="1" checked>
+                <span>Copiar foto do jogador para o perfil de técnico</span>
+              </label>
+              <?php if ((int)$disponibilidade_jogador >= 0): ?>
+              <label class="carreira-check-item">
+                <input type="checkbox" name="aposentar_jogador" value="1" checked>
+                <span>Aposentar automaticamente como jogador (desmarque para atuar simultaneamente como jogador-treinador)</span>
+              </label>
+              <?php else: ?>
+              <p class="carreira-hint" style="margin: 4px 0 0;">Este jogador já não está em atividade como atleta.</p>
+              <?php endif; ?>
+            </div>
+
+            <div class="modal-carreira-actions">
+              <button type="button" class="btn-modal-cancelar" onclick="fecharModalTornarTecnico()">Cancelar</button>
+              <button type="submit" class="btn-modal-salvar" id="btnConfirmarCriarTec">Confirmar e Criar Técnico</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="abaCarreiraVincular" class="carreira-tab-panel">
+          <div class="carreira-form-group full">
+            <label for="buscaTecnicoExistente">Buscar técnico já cadastrado (sem vínculo)</label>
+            <input type="text" id="buscaTecnicoExistente" placeholder="Digite o nome do técnico..." autocomplete="off">
+          </div>
+          <div id="listaTecnicosExistentes" class="carreira-busca-lista">
+            <p class="carreira-hint">Carregando sugestões...</p>
+          </div>
+          <div id="boxSyncNascimentoJog" class="sync-nascimento-box" style="display:none;"></div>
+          <div class="modal-carreira-actions">
+            <button type="button" class="btn-modal-cancelar" onclick="fecharModalTornarTecnico()">Cancelar</button>
+            <button type="button" class="btn-modal-salvar" id="btnConfirmarVincularTec" disabled onclick="confirmarVinculoTecnico()">Confirmar Vínculo</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+    (function() {
+        var jogadorNascRaw = <?php echo json_encode($nascRawJogador); ?>;
+        var jogadorNascFmt = <?php echo json_encode($nascFmtJogador); ?>;
+        var idJogadorAtual = <?php echo (int)$id_jogador; ?>;
+        var tecnicoSelecionado = null;
+        var buscaTimer = null;
+
+        window.abrirModalTornarTecnico = function() {
+            document.getElementById('modalTornarTecnico').style.display = 'block';
+            trocarAbaCarreira('criar');
+        };
+
+        window.fecharModalTornarTecnico = function() {
+            document.getElementById('modalTornarTecnico').style.display = 'none';
+        };
+
+        window.trocarAbaCarreira = function(aba) {
+            document.querySelectorAll('.carreira-tab-btn').forEach(function(btn) {
+                btn.classList.toggle('active', btn.getAttribute('data-tab') === aba);
+            });
+            document.getElementById('abaCarreiraCriar').classList.toggle('active', aba === 'criar');
+            document.getElementById('abaCarreiraVincular').classList.toggle('active', aba === 'vincular');
+            if (aba === 'vincular') {
+                buscarTecnicosDisponiveis('');
+            }
+        };
+
+        function buscarTecnicosDisponiveis(q) {
+            var lista = document.getElementById('listaTecnicosExistentes');
+            lista.innerHTML = '<p class="carreira-hint">Buscando...</p>';
+            tecnicoSelecionado = null;
+            document.getElementById('btnConfirmarVincularTec').disabled = true;
+            document.getElementById('boxSyncNascimentoJog').style.display = 'none';
+
+            fetch('/tecnicos/vincular_jogador.php?action=buscar_tecnicos&idJogador=' + idJogadorAtual + '&q=' + encodeURIComponent(q))
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (!data.success || !data.items || data.items.length === 0) {
+                        lista.innerHTML = '<p class="carreira-hint">Nenhum técnico disponível encontrado para os critérios.</p>';
+                        return;
+                    }
+                    lista.innerHTML = '';
+                    data.items.forEach(function(item) {
+                        var div = document.createElement('div');
+                        div.className = 'carreira-busca-item';
+                        var clubeStr = item.clube ? item.clube : 'Sem clube';
+                        div.innerHTML = '<div class="carreira-busca-info"><strong>' + escapeHtml(item.nome) + '</strong><small>' + escapeHtml(item.pais) + ' &bull; Nasc.: ' + escapeHtml(item.nascimento_fmt) + ' &bull; ' + escapeHtml(clubeStr) + '</small></div><span class="carreira-busca-nivel">Nív. ' + item.nivel + '</span>';
+                        div.addEventListener('click', function() {
+                            document.querySelectorAll('#listaTecnicosExistentes .carreira-busca-item').forEach(function(el) {
+                                el.classList.remove('selected');
+                            });
+                            div.classList.add('selected');
+                            tecnicoSelecionado = item;
+                            document.getElementById('btnConfirmarVincularTec').disabled = false;
+                            atualizarBoxSyncNascimento(item);
+                        });
+                        lista.appendChild(div);
+                    });
+                })
+                .catch(function() {
+                    lista.innerHTML = '<p class="carreira-hint">Erro ao buscar técnicos.</p>';
+                });
+        }
+
+        function atualizarBoxSyncNascimento(tec) {
+            var box = document.getElementById('boxSyncNascimentoJog');
+            var tecNasc = (tec.nascimento || '').substring(0, 10);
+            var jogNasc = (jogadorNascRaw || '').substring(0, 10);
+            if (tecNasc && jogNasc && tecNasc !== jogNasc && tecNasc !== '0000-00-00' && jogNasc !== '0000-00-00') {
+                box.innerHTML = '<strong>Datas de nascimento diferentes detectadas:</strong>' +
+                    '<div class="sync-opcoes">' +
+                    '  <label><input type="radio" name="syncNascimentoJog" value="jogador" checked> Usar a data do jogador (<strong>' + escapeHtml(jogadorNascFmt) + '</strong>) em ambos</label>' +
+                    '  <label><input type="radio" name="syncNascimentoJog" value="tecnico"> Usar a data do técnico (<strong>' + escapeHtml(tec.nascimento_fmt) + '</strong>) em ambos</label>' +
+                    '  <label><input type="radio" name="syncNascimentoJog" value="manter"> Manter cada cadastro com sua data atual</label>' +
+                    '</div>';
+                box.style.display = 'block';
+            } else {
+                box.innerHTML = '';
+                box.style.display = 'none';
+            }
+        }
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/[&<>"']/g, function(m) {
+                return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+            });
+        }
+
+        document.getElementById('buscaTecnicoExistente').addEventListener('input', function() {
+            var val = this.value.trim();
+            clearTimeout(buscaTimer);
+            buscaTimer = setTimeout(function() {
+                if (val.length === 0 || val.length >= 2) {
+                    buscarTecnicosDisponiveis(val);
+                }
+            }, 300);
+        });
+
+        document.getElementById('formCriarTecnicoDeJogador').addEventListener('submit', function(e) {
+            e.preventDefault();
+            var btn = document.getElementById('btnConfirmarCriarTec');
+            btn.disabled = true;
+            var fd = new FormData(this);
+            if (!this.querySelector('[name="copiar_foto"]').checked) {
+                fd.set('copiar_foto', '0');
+            }
+            var aposEl = this.querySelector('[name="aposentar_jogador"]');
+            if (aposEl && !aposEl.checked) {
+                fd.set('aposentar_jogador', '0');
+            }
+            fetch('/tecnicos/vincular_jogador.php', { method: 'POST', body: fd })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.success) {
+                        window.location.href = data.url || location.href;
+                    } else {
+                        alert(data.error || 'Erro ao criar técnico.');
+                        btn.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    alert('Erro na requisição.');
+                    btn.disabled = false;
+                });
+        });
+
+        window.confirmarVinculoTecnico = function() {
+            if (!tecnicoSelecionado) return;
+            var btn = document.getElementById('btnConfirmarVincularTec');
+            btn.disabled = true;
+            var radioSync = document.querySelector('input[name="syncNascimentoJog"]:checked');
+            var fd = new FormData();
+            fd.append('action', 'vincular');
+            fd.append('origem', 'jogador');
+            fd.append('idJogador', idJogadorAtual);
+            fd.append('idTecnico', tecnicoSelecionado.id);
+            fd.append('sync_nascimento', radioSync ? radioSync.value : 'manter');
+
+            fetch('/tecnicos/vincular_jogador.php', { method: 'POST', body: fd })
+                .then(function(r) { return r.json(); })
+                .then(function(data) {
+                    if (data.success) {
+                        location.reload();
+                    } else {
+                        alert(data.error || 'Erro ao vincular.');
+                        btn.disabled = false;
+                    }
+                })
+                .catch(function() {
+                    alert('Erro na requisição.');
+                    btn.disabled = false;
+                });
+        };
+    })();
+    </script>
+    <?php
+}
+
+if ($podeGerenciarCarreira && $tecnicoVinculado) {
+    ?>
+    <script>
+    function desvincularTecnico(idTecnico) {
+        if (!confirm('Deseja desvincular o perfil de técnico deste jogador? Os dois cadastros continuarão existindo separadamente.')) {
+            return;
+        }
+        var fd = new FormData();
+        fd.append('action', 'desvincular');
+        fd.append('idTecnico', idTecnico);
+        fetch('/tecnicos/vincular_jogador.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert(data.error || 'Erro ao desvincular.');
+                }
+            })
+            .catch(function() {
+                alert('Erro na requisição.');
+            });
+    }
     </script>
     <?php
 }

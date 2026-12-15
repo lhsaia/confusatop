@@ -9,9 +9,25 @@
   },
     "days": [
     {
+      "id": "day_15_12_2026",
+      "date": "15/12/2026",
+      "items": [
+        {
+          "badge": "new",
+          "title": "Jogadores que Viram Técnicos",
+          "desc": "Agora é possível converter jogadores em técnicos (com sugestões editáveis e opção de atuação simultânea), importar um jogador ao criar técnico ou vincular cadastros já existentes, com navegação cruzada entre perfis e sincronização de dados."
+        }
+      ]
+    },
+    {
       "id": "day_14_12_2026",
       "date": "14/12/2026",
       "items": [
+        {
+          "badge": "bugfix",
+          "title": "Transferências Históricas para Falecidos",
+          "desc": "Liberado o botão de adicionar transferência histórica na página de perfil de jogadores falecidos, permitindo completar o histórico da carreira."
+        },
         {
           "badge": "bugfix",
           "title": "Correções de estabilidade e logs de erro",

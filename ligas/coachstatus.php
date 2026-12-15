@@ -90,6 +90,9 @@ $donoLogado = false;
 if (isset($_SESSION['user_id']) && ($_SESSION['user_id'] == $dono_pais || $_SESSION['user_id'] == $dono_clube)) {
     $donoLogado = true;
 }
+$isAdmin = (!empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] === 1 && empty($_SESSION['impersonated']));
+$podeGerenciar = ($donoLogado || $isAdmin);
+$jogadorVinculado = $info['jogadorVinculado'] ?? null;
 
 $page_title = $nome_tecnico . " - CONFUSA.top";
 $css_filename = "home_redesign";
@@ -153,6 +156,15 @@ $fotoClass = $isFalecido ? 'margin-left foto-falecido' : 'margin-left';
                                 - <img class='smallthumb' src='/images/escudos/<?php echo $escudo_time; ?>'>&nbsp;<?php echo htmlspecialchars($nome_time); ?>
                             </a>
                         </h3>
+                    <?php endif; ?>
+                    <?php if ($jogadorVinculado): ?>
+                        <div class="vinculo-carreira-bar">
+                            <a href="/ligas/playerstatus.php?player=<?php echo (int)$jogadorVinculado['id']; ?>" class="vinculo-carreira-link">
+                                <span class="material-symbols-outlined">sports_soccer</span>
+                                <span>Ex-Jogador / Atleta: <strong><?php echo htmlspecialchars($jogadorVinculado['nome']); ?></strong></span>
+                                <span class="material-symbols-outlined vinculo-arrow">arrow_forward</span>
+                            </a>
+                        </div>
                     <?php endif; ?>
                 </div>
                 <div id='quadro-foto'>
@@ -256,7 +268,54 @@ $fotoClass = $isFalecido ? 'margin-left foto-falecido' : 'margin-left';
                                 </a>
                             </div>
                         <?php endif; ?>
+
+                        <?php if ($podeGerenciar && !$jogadorVinculado): ?>
+                            <div class="vinculo-acoes-row">
+                                <button type="button" class="btn-vincular-exjogador" onclick="abrirModalVincularJogador()">
+                                    <span class="material-symbols-outlined">link</span>
+                                    <span>Vincular a Ex-Jogador</span>
+                                </button>
+                            </div>
+                        <?php endif; ?>
                     </div>
+
+                    <?php if ($jogadorVinculado):
+                        $fotoJogVinc = !empty($jogadorVinculado['foto']) ? $jogadorVinculado['foto'] : 'avatar.png';
+                        $dispJogVinc = (int)($jogadorVinculado['disponibilidade'] ?? 0);
+                        $statusJogVinc = 'Sem clube';
+                        if ($dispJogVinc === -3 || !empty($jogadorVinculado['data_falecimento'])) {
+                            $statusJogVinc = 'Falecido';
+                        } elseif ($dispJogVinc === -1) {
+                            $statusJogVinc = 'Aposentado';
+                        } elseif ($dispJogVinc === -2) {
+                            $statusJogVinc = 'Expatriado';
+                        } elseif (!empty($jogadorVinculado['idClube']) && (int)$jogadorVinculado['idClube'] > 0) {
+                            $statusJogVinc = 'Ativo (' . htmlspecialchars($jogadorVinculado['clube']) . ')';
+                        }
+                    ?>
+                    <div class='infoblock vinculo-jogador-card'>
+                        <span class='tituloinformacao' style="font-size: 1rem; color: #0f172a; font-weight: 700;">Carreira como Jogador</span>
+                        <div class="vinculo-jogador-resumo">
+                            <img src="/images/jogadores/<?php echo htmlspecialchars($fotoJogVinc); ?>" onerror="this.src='/images/jogadores/avatar.png';" alt="" class="vinculo-jogador-foto">
+                            <div class="vinculo-jogador-meta">
+                                <strong><?php echo htmlspecialchars($jogadorVinculado['nome']); ?></strong>
+                                <span><?php echo $statusJogVinc; ?> &bull; Nível <?php echo (int)$jogadorVinculado['nivel']; ?></span>
+                            </div>
+                        </div>
+                        <div class="vinculo-acoes-row">
+                            <a href="/ligas/playerstatus.php?player=<?php echo (int)$jogadorVinculado['id']; ?>" class="btn-ver-jogador">
+                                <span>Ver perfil de jogador</span>
+                                <span class="material-symbols-outlined">arrow_forward</span>
+                            </a>
+                            <?php if ($podeGerenciar): ?>
+                                <button type="button" class="btn-desvincular-carreira" onclick="desvincularJogador()" title="Desvincular registro de jogador">
+                                    <span class="material-symbols-outlined">link_off</span>
+                                    <span>Desvincular</span>
+                                </button>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -347,6 +406,179 @@ $fotoClass = $isFalecido ? 'margin-left foto-falecido' : 'margin-left';
         </div>
     </div>
 </main>
+
+<?php
+if ($podeGerenciar && !$jogadorVinculado):
+    $nascRawTec = (!empty($nascimento_tecnico) && $nascimento_tecnico !== '0000-00-00') ? $nascimento_tecnico : '';
+?>
+<div id="modalVincularJogador" class="modal modal-carreira-overlay">
+  <div class="modal-content modal-carreira-box">
+    <div class="modal-carreira-header">
+      <h3><span class="material-symbols-outlined">link</span> Vincular a Ex-Jogador</h3>
+      <button type="button" class="btn-modal-fechar" onclick="fecharModalVincularJogador()" aria-label="Fechar">&times;</button>
+    </div>
+
+    <div class="carreira-form-group full">
+      <label for="buscaJogadorExistente">Buscar jogador já cadastrado (sem vínculo de técnico)</label>
+      <input type="text" id="buscaJogadorExistente" placeholder="Digite o nome do jogador..." autocomplete="off">
+    </div>
+
+    <div id="listaJogadoresExistentes" class="carreira-busca-lista">
+      <p class="carreira-hint">Carregando sugestões...</p>
+    </div>
+
+    <div id="boxSyncNascimentoTec" class="sync-nascimento-box" style="display:none;"></div>
+
+    <div class="modal-carreira-actions">
+      <button type="button" class="btn-modal-cancelar" onclick="fecharModalVincularJogador()">Cancelar</button>
+      <button type="button" class="btn-modal-salvar" id="btnConfirmarVincularJog" disabled onclick="confirmarVinculoJogador()">Confirmar Vínculo</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+    var tecNascRaw = <?php echo json_encode($nascRawTec); ?>;
+    var tecNascFmt = <?php echo json_encode($nascimento_formatado); ?>;
+    var idTecnicoAtual = <?php echo (int)$id_tecnico; ?>;
+    var jogadorSelecionado = null;
+    var buscaTimer = null;
+
+    window.abrirModalVincularJogador = function() {
+        document.getElementById('modalVincularJogador').style.display = 'block';
+        buscarJogadoresDisponiveis('');
+    };
+
+    window.fecharModalVincularJogador = function() {
+        document.getElementById('modalVincularJogador').style.display = 'none';
+    };
+
+    function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, function(m) {
+            return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+        });
+    }
+
+    function buscarJogadoresDisponiveis(q) {
+        var lista = document.getElementById('listaJogadoresExistentes');
+        lista.innerHTML = '<p class="carreira-hint">Buscando...</p>';
+        jogadorSelecionado = null;
+        document.getElementById('btnConfirmarVincularJog').disabled = true;
+        document.getElementById('boxSyncNascimentoTec').style.display = 'none';
+
+        fetch('/tecnicos/vincular_jogador.php?action=buscar_jogadores&idTecnico=' + idTecnicoAtual + '&q=' + encodeURIComponent(q))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data.success || !data.items || data.items.length === 0) {
+                    lista.innerHTML = '<p class="carreira-hint">Nenhum jogador disponível encontrado.</p>';
+                    return;
+                }
+                lista.innerHTML = '';
+                data.items.forEach(function(item) {
+                    var div = document.createElement('div');
+                    div.className = 'carreira-busca-item';
+                    var statusStr = item.disponibilidade === -1 ? 'Aposentado' : (item.disponibilidade === -3 ? 'Falecido' : (item.clube || 'Sem clube'));
+                    div.innerHTML = '<div class="carreira-busca-info"><strong>' + escapeHtml(item.nome) + '</strong><small>' + escapeHtml(item.pais) + ' &bull; Nasc.: ' + escapeHtml(item.nascimento_fmt) + ' &bull; ' + escapeHtml(statusStr) + '</small></div><span class="carreira-busca-nivel">Nív. ' + item.nivel + '</span>';
+                    div.addEventListener('click', function() {
+                        document.querySelectorAll('#listaJogadoresExistentes .carreira-busca-item').forEach(function(el) {
+                            el.classList.remove('selected');
+                        });
+                        div.classList.add('selected');
+                        jogadorSelecionado = item;
+                        document.getElementById('btnConfirmarVincularJog').disabled = false;
+                        atualizarBoxSyncNascimento(item);
+                    });
+                    lista.appendChild(div);
+                });
+            })
+            .catch(function() {
+                lista.innerHTML = '<p class="carreira-hint">Erro ao buscar jogadores.</p>';
+            });
+    }
+
+    function atualizarBoxSyncNascimento(jog) {
+        var box = document.getElementById('boxSyncNascimentoTec');
+        var jogNasc = (jog.nascimento || '').substring(0, 10);
+        var tecNasc = (tecNascRaw || '').substring(0, 10);
+        if (jogNasc && tecNasc && jogNasc !== tecNasc && jogNasc !== '0000-00-00' && tecNasc !== '0000-00-00') {
+            box.innerHTML = '<strong>Datas de nascimento diferentes detectadas:</strong>' +
+                '<div class="sync-opcoes">' +
+                '  <label><input type="radio" name="syncNascimentoTec" value="jogador" checked> Usar a data do jogador (<strong>' + escapeHtml(jog.nascimento_fmt) + '</strong>) em ambos</label>' +
+                '  <label><input type="radio" name="syncNascimentoTec" value="tecnico"> Usar a data do técnico (<strong>' + escapeHtml(tecNascFmt) + '</strong>) em ambos</label>' +
+                '  <label><input type="radio" name="syncNascimentoTec" value="manter"> Manter cada cadastro com sua data atual</label>' +
+                '</div>';
+            box.style.display = 'block';
+        } else {
+            box.innerHTML = '';
+            box.style.display = 'none';
+        }
+    }
+
+    document.getElementById('buscaJogadorExistente').addEventListener('input', function() {
+        var val = this.value.trim();
+        clearTimeout(buscaTimer);
+        buscaTimer = setTimeout(function() {
+            if (val.length === 0 || val.length >= 2) {
+                buscarJogadoresDisponiveis(val);
+            }
+        }, 300);
+    });
+
+    window.confirmarVinculoJogador = function() {
+        if (!jogadorSelecionado) return;
+        var btn = document.getElementById('btnConfirmarVincularJog');
+        btn.disabled = true;
+        var radioSync = document.querySelector('input[name="syncNascimentoTec"]:checked');
+        var fd = new FormData();
+        fd.append('action', 'vincular');
+        fd.append('origem', 'tecnico');
+        fd.append('idTecnico', idTecnicoAtual);
+        fd.append('idJogador', jogadorSelecionado.id);
+        fd.append('sync_nascimento', radioSync ? radioSync.value : 'manter');
+
+        fetch('/tecnicos/vincular_jogador.php', { method: 'POST', body: fd })
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.success) {
+                    location.reload();
+                } else {
+                    alert(data.error || 'Erro ao vincular.');
+                    btn.disabled = false;
+                }
+            })
+            .catch(function() {
+                alert('Erro na requisição.');
+                btn.disabled = false;
+            });
+    };
+})();
+</script>
+<?php endif; ?>
+
+<?php if ($podeGerenciar && $jogadorVinculado): ?>
+<script>
+function desvincularJogador() {
+    if (!confirm('Deseja desvincular o perfil de jogador deste técnico? Os dois cadastros continuarão existindo separadamente.')) {
+        return;
+    }
+    var fd = new FormData();
+    fd.append('action', 'desvincular');
+    fd.append('idTecnico', <?php echo (int)$id_tecnico; ?>);
+    fetch('/tecnicos/vincular_jogador.php', { method: 'POST', body: fd })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.success) {
+                location.reload();
+            } else {
+                alert(data.error || 'Erro ao desvincular.');
+            }
+        })
+        .catch(function() {
+            alert('Erro na requisição.');
+        });
+}
+</script>
+<?php endif; ?>
 
 <?php
 include_once($_SERVER['DOCUMENT_ROOT']."/elements/footer.php");

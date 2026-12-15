@@ -1893,7 +1893,7 @@ return $stmt;
 
         }
 
-        function falecer($idJogador, $idClube = null, $dataFalecimento = null){
+        function falecer($idJogador, $idClube = null, $dataFalecimento = null, $propagarVinculo = true){
             $idJogador = (int)htmlspecialchars(strip_tags((string)$idJogador));
             if (empty($dataFalecimento)) {
                 $dataFalecimento = date('Y-m-d');
@@ -1930,6 +1930,19 @@ return $stmt;
             $stmtLimpar = $this->conn->prepare($queryLimparContratos);
             $stmtLimpar->bindParam(1, $idJogador);
             $stmtLimpar->execute();
+
+            if ($propagarVinculo) {
+                try {
+                    $stmtTec = $this->conn->prepare("SELECT ID, disponibilidade FROM tecnico WHERE id_jogador = ? LIMIT 1");
+                    $stmtTec->execute([$idJogador]);
+                    $rowTec = $stmtTec->fetch(PDO::FETCH_ASSOC);
+                    if ($rowTec && (int)$rowTec['ID'] > 0 && (int)$rowTec['disponibilidade'] !== -3) {
+                        require_once __DIR__ . '/tecnico.php';
+                        $tecObj = new Tecnico($this->conn);
+                        $tecObj->falecer((int)$rowTec['ID'], null, $dataFalecimento, false);
+                    }
+                } catch (Exception $e) {}
+            }
 
             if($error_count > 0){
                 return false;
@@ -2217,6 +2230,17 @@ return $stmt;
                         $stmtLimpar = $this->conn->prepare($queryLimparContratos);
                         $stmtLimpar->bindParam(1, $idJogador);
                         $stmtLimpar->execute();
+
+                        try {
+                            $stmtTec = $this->conn->prepare("SELECT ID, disponibilidade FROM tecnico WHERE id_jogador = ? LIMIT 1");
+                            $stmtTec->execute([(int)$idJogador]);
+                            $rowTec = $stmtTec->fetch(PDO::FETCH_ASSOC);
+                            if ($rowTec && (int)$rowTec['ID'] > 0 && (int)$rowTec['disponibilidade'] !== -3) {
+                                require_once __DIR__ . '/tecnico.php';
+                                $tecObj = new Tecnico($this->conn);
+                                $tecObj->falecer((int)$rowTec['ID'], null, $dataFalecimento, false);
+                            }
+                        } catch (Exception $e) {}
                     }
 
                     if($numeroCamisa !== null){
@@ -2551,7 +2575,7 @@ return $stmt;
                 'Cruzamentos' => 0, 'Cabeceamento' => 0, 'Tecnica' => 0, 'ControleBola' => 0, 'Finalizacao' => 0, 'FaroGol' => 0,
                 'Velocidade' => 0, 'Forca' => 0, 'Reflexos' => 0, 'Seguranca' => 0, 'Saidas' => 0, 'JogoAereo' => 0,
                 'Lancamentos' => 0, 'DefesaPenaltis' => 0, 'Nivel' => 0, 'foto' => '', 'donoPais' => 0, 'lesionado_ate' => null,
-                'disponibilidade' => 0, 'data_falecimento' => null
+                'disponibilidade' => 0, 'data_falecimento' => null, 'sexo' => 0
             ];
             $defaultContrato = [
                 'logoLiga' => '', 'tier' => '', 'liga' => 'Sem clube', 'escudoTime' => '',
@@ -2575,7 +2599,7 @@ return $stmt;
             }
 
             return $this->runWithReconnect(function() use ($idJogadorInt, $defaultBase, $defaultContrato, $defaultExtras) {
-                $queryBase = "SELECT j.Nome as nome, j.Pais as idPais, j.Nascimento as nascimento, j.StringPosicoes as stringPosicoes, j.valor, j.disponibilidade, j.data_falecimento, CASE WHEN j.data_falecimento IS NOT NULL THEN FLOOR((DATEDIFF(j.data_falecimento, j.Nascimento))/365) ELSE FLOOR((DATEDIFF(CURDATE(), j.Nascimento))/365) END as idade, p.bandeira as bandeiraPais, p.nome as Pais, j.Marcacao, j.Desarme, j.VisaoJogo, j.Movimentacao, j.Cruzamentos, j.Cabeceamento, j.Tecnica, j.ControleBola, j.Finalizacao, j.FaroGol, j.Velocidade, j.Forca, j.Reflexos, j.Seguranca, j.Saidas, j.JogoAereo, j.Lancamentos, j.DefesaPenaltis, j.Nivel, j.foto, p.dono as donoPais, j.lesionado_ate FROM jogador j LEFT JOIN paises p ON j.Pais = p.id WHERE j.ID = ?";
+                $queryBase = "SELECT j.Nome as nome, j.Pais as idPais, j.Nascimento as nascimento, j.StringPosicoes as stringPosicoes, j.valor, j.disponibilidade, j.data_falecimento, CASE WHEN j.data_falecimento IS NOT NULL THEN FLOOR((DATEDIFF(j.data_falecimento, j.Nascimento))/365) ELSE FLOOR((DATEDIFF(CURDATE(), j.Nascimento))/365) END as idade, p.bandeira as bandeiraPais, p.nome as Pais, j.Marcacao, j.Desarme, j.VisaoJogo, j.Movimentacao, j.Cruzamentos, j.Cabeceamento, j.Tecnica, j.ControleBola, j.Finalizacao, j.FaroGol, j.Velocidade, j.Forca, j.Reflexos, j.Seguranca, j.Saidas, j.JogoAereo, j.Lancamentos, j.DefesaPenaltis, j.Nivel, j.foto, j.Sexo as sexo, p.dono as donoPais, j.lesionado_ate FROM jogador j LEFT JOIN paises p ON j.Pais = p.id WHERE j.ID = ?";
                 $stmt = $this->conn->prepare($queryBase);
                 $stmt->bindValue(1, $idJogadorInt, PDO::PARAM_INT);
                 $stmt->execute();
@@ -3875,6 +3899,12 @@ return $stmt;
                 $stmtT = $this->conn->prepare($queryTransf);
                 $stmtT->bindParam(1, $idApagar);
                 $stmtT->execute();
+
+                // Desvincular técnico caso este jogador tivesse perfil de treinador associado
+                try {
+                    $stmtTecUnlink = $this->conn->prepare("UPDATE tecnico SET id_jogador = NULL WHERE id_jogador = ?");
+                    $stmtTecUnlink->execute([(int)$idApagar]);
+                } catch (Exception $e) {}
 
                 // Excluir o registro do jogador
                 $query = "DELETE FROM " . $this->table_name . " WHERE id = ?";
