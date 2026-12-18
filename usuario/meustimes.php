@@ -628,6 +628,7 @@ $(document).on('click', '.promover', function(){
             $('#error_box').html('<div class="alert alert-danger">Não foi possível realizar a inserção, '+data.error+'</div>');
         }
     });
+});
 
 // Completar elenco com a base
 var clubeCompletarAtual = 0;
@@ -715,7 +716,6 @@ $(document).on('click', '#btnConfirmarCompletarBase', function(){
         btn.prop('disabled', false).html('<span class="material-symbols-outlined" style="font-size:18px;">diversity_3</span> Confirmar e Gerar');
         $('#error_box').html('<div class="alert alert-danger">Erro de comunicação com o servidor ao gerar jogadores.</div>');
     });
-});
 });
 
 // Ajuste de níveis do elenco (1 clube por vez)
