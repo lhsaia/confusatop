@@ -1994,7 +1994,43 @@ class Competicao_clube{
 			}
 		}
 
+		// Se todos os grupos terminaram, aplicar zeramento de cartões conforme configuração
+		if (empty($gruposIncompletos)) {
+			$optComp = $this->getOptions($idCompeticao);
+			$zerarAmarelos = isset($optComp['zeraramarelos']) ? (int)$optComp['zeraramarelos'] : 2;
+			if ($zerarAmarelos === 1) {
+				$this->zerarAmarelosCompeticao($idCompeticao);
+			} elseif ($zerarAmarelos === 0) {
+				$stPreQuartas = $this->conn->prepare("SELECT 1 FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND fase IN (11, 10, 9, 3) LIMIT 1");
+				$stPreQuartas->execute([':idComp' => $idCompeticao]);
+				if (!$stPreQuartas->fetch()) {
+					$stQuartas = $this->conn->prepare("SELECT 1 FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND fase = 4 LIMIT 1");
+					$stQuartas->execute([':idComp' => $idCompeticao]);
+					if ($stQuartas->fetch()) {
+						$this->zerarAmarelosCompeticao($idCompeticao);
+					}
+				}
+			}
+		}
+
 		return true;
+	}
+
+	/**
+	 * Zera apenas os cartões amarelos acumulados na competição (preservando suspensões já ativas).
+	 */
+	private function zerarAmarelosCompeticao($idCompeticao) {
+		$idCompeticao = (int)$idCompeticao;
+		if ($idCompeticao <= 0) return;
+
+		try {
+			$this->conn->exec("ALTER TABLE competicao_suspensos ADD COLUMN amarelos_zerados_fase TINYINT(1) DEFAULT 0");
+		} catch (\Throwable $e) {}
+
+		try {
+			$stmtReset = $this->conn->prepare("UPDATE competicao_suspensos SET cartoes_amarelos = 0, amarelos_zerados_fase = 1 WHERE id_competicao = :idComp AND COALESCE(amarelos_zerados_fase, 0) = 0");
+			$stmtReset->execute([':idComp' => $idCompeticao]);
+		} catch (\Throwable $e) {}
 	}
 	function isClubeAtivoNaCompeticao($idCompeticao, $idClube) {
 		$idCompeticao = (int)$idCompeticao;
@@ -2531,6 +2567,11 @@ class Competicao_clube{
 				$chaveProxNum = (string)($idxConf + 1);
 				$this->inserirJogo($idCompeticao, $tB_id, $tA_id, $proximaFase, $arbId, $estIdVolta, $dateMatchVolta, $neutroVolta, $chaveProxNum, null, $tB_nome, $tA_nome);
 			}
+		}
+
+		$zerarAmarelos = isset($optComp['zeraramarelos']) ? (int)$optComp['zeraramarelos'] : 2;
+		if ($zerarAmarelos === 0 && $proximaFase === 4) {
+			$this->zerarAmarelosCompeticao($idCompeticao);
 		}
 
 		return true;

@@ -9,6 +9,28 @@
   },
     "days": [
     {
+      "id": "day_19_12_2026",
+      "date": "19/12/2026",
+      "items": [
+        {
+          "badge": "bugfix",
+          "title": "Zeramento de Cartões Amarelos por Fase",
+          "desc": "Implementada a aplicação da regra de zerar cartões amarelos nas quartas de final ou após a fase de grupos conforme configurado nas opções da competição, evitando suspensões indevidas por acúmulo de cartões de fases anteriores."
+        }
+      ]
+    },
+    {
+      "id": "day_17_12_2026",
+      "date": "17/12/2026",
+      "items": [
+        {
+          "badge": "bugfix",
+          "title": "Botão Completar elenco com a base corrigido",
+          "desc": "Corrigido erro de escopo JavaScript na página Meus Times que impedia a ação do botão Completar elenco com a base."
+        }
+      ]
+    },
+    {
       "id": "day_15_12_2026",
       "date": "15/12/2026",
       "items": [

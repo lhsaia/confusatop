@@ -2,13 +2,19 @@
 // Function to process player cards, injuries, and suspensions after a match simulation
 function processarPosJogo($db, $idCompeticao, $idPartida, $hylFile, $hyjFile, $suspensosAntesPartida) {
     // 1. Obter opções de suspensão e tipo de participantes da competição
-    $stmtOpt = $db->prepare("SELECT suspensao, expulso_dois_amarelos, tipo_times FROM competicao_opcoes WHERE id_competicao = :idComp LIMIT 1");
+    $stmtOpt = $db->prepare("SELECT suspensao, expulso_dois_amarelos, tipo_times, zeraramarelos FROM competicao_opcoes WHERE id_competicao = :idComp LIMIT 1");
     $stmtOpt->bindValue(':idComp', $idCompeticao, PDO::PARAM_INT);
     $stmtOpt->execute();
     $options = $stmtOpt->fetch(PDO::FETCH_ASSOC);
     $criterioSuspensao = isset($options['suspensao']) ? (int)$options['suspensao'] : 0; // 0=apenas vermelho, 1=2 amarelos, 2=3 amarelos
     $expulsoDoisAmarelos = isset($options['expulso_dois_amarelos']) ? (int)$options['expulso_dois_amarelos'] : 0; // 0=não contabilizar (descarta ambos), 1=contabilizar 1 amarelo, 2=contabilizar ambos (2 amarelos)
     $tipoTimes = isset($options['tipo_times']) ? (int)$options['tipo_times'] : 0;
+    $zerarAmarelos = isset($options['zeraramarelos']) ? (int)$options['zeraramarelos'] : 2; // 0=nas quartas, 1=após fase de grupos, 2=não zerar
+
+    // Garantir coluna de controle para zeramento de amarelos por fase
+    try {
+        $db->exec("ALTER TABLE competicao_suspensos ADD COLUMN amarelos_zerados_fase TINYINT(1) DEFAULT 0");
+    } catch (\Throwable $e) {}
 
     // Definir limite de cartões amarelos para suspensão
     $limiteAmarelos = 0;
@@ -41,13 +47,31 @@ function processarPosJogo($db, $idCompeticao, $idPartida, $hylFile, $hyjFile, $s
         }
     }
 
-    // Obter informações dos clubes e data da partida
-    $stmtJogoInfo = $db->prepare("SELECT timeA_id, timeA_nome, timeB_id, timeB_nome, data FROM jogos_clube WHERE id = :idPartida LIMIT 1");
+    // Obter informações dos clubes, fase e data da partida
+    $stmtJogoInfo = $db->prepare("SELECT timeA_id, timeA_nome, timeB_id, timeB_nome, data, fase FROM jogos_clube WHERE id = :idPartida LIMIT 1");
     $stmtJogoInfo->bindValue(':idPartida', $idPartida, PDO::PARAM_INT);
     $stmtJogoInfo->execute();
     $jogoInfo = $stmtJogoInfo->fetch(PDO::FETCH_ASSOC);
 
     $dataPartida = !empty($jogoInfo['data']) ? substr($jogoInfo['data'], 0, 10) : date('Y-m-d');
+    $fasePartida = isset($jogoInfo['fase']) ? (int)$jogoInfo['fase'] : 0;
+
+    $estaEmFasePosReset = (
+        ($zerarAmarelos === 0 && in_array($fasePartida, [4, 5, 6, 8], true)) ||
+        ($zerarAmarelos === 1 && $fasePartida > 2)
+    );
+
+    if ($estaEmFasePosReset) {
+        $fasesPreResetSql = ($zerarAmarelos === 0) ? "1, 2, 11, 10, 9, 3" : "1, 2";
+        $stmtPendPre = $db->prepare("SELECT 1 FROM jogos_clube WHERE competicao_id = :idComp AND status = 0 AND fase IN ($fasesPreResetSql) LIMIT 1");
+        $stmtPendPre->bindValue(':idComp', $idCompeticao, PDO::PARAM_INT);
+        $stmtPendPre->execute();
+        if (!$stmtPendPre->fetch()) {
+            $stmtResetLote = $db->prepare("UPDATE competicao_suspensos SET cartoes_amarelos = 0, amarelos_zerados_fase = 1 WHERE id_competicao = :idComp AND COALESCE(amarelos_zerados_fase, 0) = 0");
+            $stmtResetLote->bindValue(':idComp', $idCompeticao, PDO::PARAM_INT);
+            $stmtResetLote->execute();
+        }
+    }
 
     // 3. Processar cartões e lesões a partir do arquivo JSON da partida (.hyj)
     if (file_exists($hyjFile)) {
@@ -72,16 +96,18 @@ function processarPosJogo($db, $idCompeticao, $idPartida, $hylFile, $hyjFile, $s
 
                 // --- PROCESSAR CARTÕES E SUSPENSÕES ---
                 if ($amarelosPartida > 0 || $vermelhosPartida > 0) {
-                    $stmtGet = $db->prepare("SELECT cartoes_amarelos, suspenso, jogos_restantes FROM competicao_suspensos WHERE id_competicao = :idComp AND id_jogador = :idJog LIMIT 1");
+                    $stmtGet = $db->prepare("SELECT cartoes_amarelos, suspenso, jogos_restantes, COALESCE(amarelos_zerados_fase, 0) AS amarelos_zerados_fase FROM competicao_suspensos WHERE id_competicao = :idComp AND id_jogador = :idJog LIMIT 1");
                     $stmtGet->bindValue(':idComp', $idCompeticao, PDO::PARAM_INT);
                     $stmtGet->bindValue(':idJog', $pId, PDO::PARAM_INT);
                     $stmtGet->execute();
                     $rowSus = $stmtGet->fetch(PDO::FETCH_ASSOC);
 
                     if (!$rowSus) {
-                        $stmtIns = $db->prepare("INSERT INTO competicao_suspensos (id_competicao, id_jogador, cartoes_amarelos, suspenso, jogos_restantes) VALUES (:idComp, :idJog, 0, 0, 0)");
+                        $amarelosZeradosFase = $estaEmFasePosReset ? 1 : 0;
+                        $stmtIns = $db->prepare("INSERT INTO competicao_suspensos (id_competicao, id_jogador, cartoes_amarelos, suspenso, jogos_restantes, amarelos_zerados_fase) VALUES (:idComp, :idJog, 0, 0, 0, :zeradoFase)");
                         $stmtIns->bindValue(':idComp', $idCompeticao, PDO::PARAM_INT);
                         $stmtIns->bindValue(':idJog', $pId, PDO::PARAM_INT);
+                        $stmtIns->bindValue(':zeradoFase', $amarelosZeradosFase, PDO::PARAM_INT);
                         $stmtIns->execute();
                         $currentAmarelos = 0;
                         $currentSuspenso = 0;
@@ -90,6 +116,12 @@ function processarPosJogo($db, $idCompeticao, $idPartida, $hylFile, $hyjFile, $s
                         $currentAmarelos = (int)$rowSus['cartoes_amarelos'];
                         $currentSuspenso = (int)$rowSus['suspenso'];
                         $currentRestantes = (int)$rowSus['jogos_restantes'];
+                        $amarelosZeradosFase = (int)($rowSus['amarelos_zerados_fase'] ?? 0);
+
+                        if ($estaEmFasePosReset && $amarelosZeradosFase === 0) {
+                            $currentAmarelos = 0;
+                            $amarelosZeradosFase = 1;
+                        }
                     }
 
                     $novoAmarelos = $currentAmarelos + $amarelosPartida;
@@ -122,10 +154,11 @@ function processarPosJogo($db, $idCompeticao, $idPartida, $hylFile, $hyjFile, $s
                     }
 
                     // Salvar suspensão/cartões no banco
-                    $stmtUp = $db->prepare("UPDATE competicao_suspensos SET cartoes_amarelos = :amarelos, suspenso = :suspenso, jogos_restantes = :restantes WHERE id_competicao = :idComp AND id_jogador = :idJog");
+                    $stmtUp = $db->prepare("UPDATE competicao_suspensos SET cartoes_amarelos = :amarelos, suspenso = :suspenso, jogos_restantes = :restantes, amarelos_zerados_fase = :zeradoFase WHERE id_competicao = :idComp AND id_jogador = :idJog");
                     $stmtUp->bindValue(':amarelos', $novoAmarelos, PDO::PARAM_INT);
                     $stmtUp->bindValue(':suspenso', $novoSuspenso, PDO::PARAM_INT);
                     $stmtUp->bindValue(':restantes', $novoRestantes, PDO::PARAM_INT);
+                    $stmtUp->bindValue(':zeradoFase', $amarelosZeradosFase, PDO::PARAM_INT);
                     $stmtUp->bindValue(':idComp', $idCompeticao, PDO::PARAM_INT);
                     $stmtUp->bindValue(':idJog', $pId, PDO::PARAM_INT);
                     $stmtUp->execute();
