@@ -1216,6 +1216,219 @@ body {
   }
 }
 
+/* ==========================================================================
+   Aderência Posição x Atributos
+   ========================================================================== */
+.aderencia-sem-perfil {
+  font-size: 0.85rem;
+  color: #64748b;
+  margin: 6px 0 0;
+  text-align: center;
+}
+
+.aderencia-card {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: rgba(248, 250, 252, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aderencia-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aderencia-titulo {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 700;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #334155;
+}
+
+.aderencia-badge {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 700;
+  font-size: 0.78rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.aderencia-badge.is-coerente {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.aderencia-badge.is-baixa {
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.4);
+}
+
+.aderencia-badge.is-zerado {
+  background: rgba(100, 116, 139, 0.14);
+  color: #475569;
+  border: 1px solid rgba(100, 116, 139, 0.3);
+}
+
+.aderencia-barra-bg {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.aderencia-barra-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.aderencia-barra-fill.is-coerente {
+  background: #10b981;
+}
+
+.aderencia-barra-fill.is-baixa {
+  background: #f59e0b;
+}
+
+.aderencia-barra-fill.is-zerado {
+  background: #94a3b8;
+}
+
+.aderencia-resumo {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.aderencia-preview-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(2, 132, 199, 0.08);
+  border: 1px solid rgba(2, 132, 199, 0.2);
+  color: #0369a1;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.aderencia-acoes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.aderencia-pos-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.aderencia-select {
+  width: auto;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.82rem;
+}
+
+.btn-aderencia-primary,
+.btn-aderencia-secondary {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: auto !important;
+  max-width: fit-content !important;
+  flex-shrink: 0 !important;
+  padding: 7px 14px !important;
+  border-radius: 18px !important;
+  font-family: 'Outfit', sans-serif !important;
+  font-weight: 600 !important;
+  font-size: 0.82rem !important;
+  cursor: pointer !important;
+  transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease !important;
+  white-space: nowrap !important;
+}
+
+.btn-aderencia-primary {
+  background-color: #0284c7 !important;
+  color: #ffffff !important;
+  border: none !important;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.18) !important;
+}
+
+.btn-aderencia-primary:hover:not(:disabled) {
+  background-color: #0369a1 !important;
+  transform: translateY(-1px) !important;
+}
+
+.btn-aderencia-secondary {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+.btn-aderencia-secondary:hover:not(:disabled) {
+  background-color: #f1f5f9 !important;
+  border-color: #0284c7 !important;
+  color: #0369a1 !important;
+  transform: translateY(-1px) !important;
+}
+
+.btn-aderencia-primary .material-symbols-outlined,
+.btn-aderencia-secondary .material-symbols-outlined {
+  font-size: 1rem !important;
+  line-height: 1 !important;
+}
+
+.btn-aderencia-primary:disabled,
+.btn-aderencia-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed !important;
+}
+
+.aderencia-check-manter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #475569;
+  cursor: pointer;
+  width: 100%;
+}
+
+@media (max-width: 768px) {
+  .btn-aderencia-primary,
+  .btn-aderencia-secondary {
+    width: auto !important;
+    max-width: fit-content !important;
+    flex-shrink: 0 !important;
+  }
+}
+
 
 
 

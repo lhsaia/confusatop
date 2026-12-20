@@ -25,6 +25,7 @@ require_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/liga.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/lib/functions.php");
+require_once($_SERVER['DOCUMENT_ROOT']."/lib/aderencia_jogador.php");
 
 $database = new Database();
 $db = $database->getConnection();
@@ -81,6 +82,9 @@ $isAdmin = (!empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] 
 
 $estatisticas_clube = $jogadorValido ? $jogador->obterEstatisticasPorClube($id_jogador) : [];
 $personalidade = $jogador->avaliarPersonalidade($id_jogador);
+$atributosBrutosBanco = $jogadorValido ? aderencia_extrair_atributos($info, (bool)$isGoleiro) : [];
+$perfisLista = $jogadorValido ? $jogador->listarPerfis() : [];
+$diagAderencia = $jogadorValido ? aderencia_avaliar($atributosBrutosBanco, $posicoes_jogador, $perfisLista) : null;
 $tecnicoVinculado = $jogadorValido ? $tecnicoObj->buscarPorIdJogador($id_jogador) : null;
 $sugestaoTecnico = $jogadorValido ? Tecnico::sugerirAtributosPorJogador($info) : ['nivel' => 6, 'mentalidade' => 3, 'estilo' => 3];
 $podeGerenciarCarreira = ($jogadorValido && ($donoLogado || $isAdmin));
@@ -127,12 +131,18 @@ include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 $("document").ready(function(){
 	
 	var donoLogado = <?php echo $donoLogado?1:0 ?>;
+	var idJogadorAtual = <?php echo (int)$id_jogador; ?>;
 	var results = <?php echo json_encode($attribute_array); ?>;
 	var isGoleiro = <?php echo $isGoleiro; ?>;
 
 	var isFalecido = <?php echo $isFalecido ? 1 : 0; ?>;
+	var podeEditarAderencia = (donoLogado === 1 && !isFalecido);
+	var aderenciaSalva = <?php echo json_encode($diagAderencia, JSON_UNESCAPED_UNICODE); ?>;
+	var aderenciaAtual = aderenciaSalva;
+	var mapaPosicoesCss = ['posGoleiro','posLD','posLE','posZagueiro','posAD','posAE','posVolante','posMD','posME','posMeia','posPD','posPE','posArmador','posAtacanteMov','posAtacanteArea'];
 
 	attribute_chart(results, isGoleiro);
+	render_aderencia(aderenciaAtual, aderenciaSalva, false);
 	
 	if(donoLogado && !isFalecido){
 		$("#form-atributos :input").change(function() {
@@ -142,17 +152,271 @@ $("document").ready(function(){
 	} else if(isFalecido){
 		$("#form-atributos :input").prop("disabled", true);
 	}
+
+function escapeHtmlAderencia(str){
+	return String(str || '').replace(/[&<>"']/g, function(m) {
+		return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m];
+	});
+}
+
+function atualizar_campinho_posicoes(stringPosicoes){
+	var sp = String(stringPosicoes || '').padEnd(15, '0');
+	for(var i = 0; i < mapaPosicoesCss.length; i++){
+		var el = document.querySelector('#info_posicionamento .' + mapaPosicoesCss[i]);
+		if(!el) continue;
+		if(sp.charAt(i) === '1'){
+			el.removeAttribute('hidden');
+		} else {
+			el.setAttribute('hidden', 'hidden');
+		}
+	}
+}
+
+function render_aderencia(diagAtual, diagSalvo, isPreview, customNote){
+	var $card = $("#card-aderencia-posicao");
+	if(!$card.length) return;
+	if(!diagAtual){
+		$card.hide();
+		return;
+	}
+	$card.show();
+
+	var estado = diagAtual.estado || 'coerente';
+	var perc = (typeof diagAtual.aderencia === 'number') ? diagAtual.aderencia : 0;
+	var siglasAtuais = (diagAtual.posicoesAtuais || []).map(function(p){ return p.sigla; }).join('-') || 'Sem posição';
+
+	var badgeLabel = 'Coerente';
+	var badgeCls = 'is-coerente';
+	if(estado === 'zerado'){
+		badgeLabel = 'Sem atributos';
+		badgeCls = 'is-zerado';
+	} else if(estado === 'baixa'){
+		badgeLabel = 'Baixa aderência';
+		badgeCls = 'is-baixa';
+	}
+
+	var percText = (estado === 'zerado') ? '—' : (perc + '%');
+	var barWidth = (estado === 'zerado') ? 0 : Math.max(4, Math.min(100, perc));
+
+	var resumoHtml = '';
+	if(estado === 'zerado'){
+		resumoHtml = 'Jogador sem distribuição de atributos definida para <strong>' + escapeHtmlAderencia(siglasAtuais) + '</strong>.';
+	} else if(estado === 'baixa'){
+		var melhorGlobal = diagAtual.melhorPerfilGlobal || 'outro perfil';
+		var sugSiglas = (diagAtual.posicoesSugeridas || []).map(function(s){ return s.sigla; }).join(' / ');
+		resumoHtml = 'Atributos combinam mais com <strong>' + escapeHtmlAderencia(melhorGlobal) + '</strong>' +
+			(sugSiglas ? ' (<strong>' + escapeHtmlAderencia(sugSiglas) + '</strong>)' : '') +
+			' do que com <strong>' + escapeHtmlAderencia(siglasAtuais) + '</strong>.';
+	} else {
+		var melhorPos = diagAtual.melhorPerfilPosicao || '';
+		resumoHtml = 'Atributos alinhados à posição (<strong>' + escapeHtmlAderencia(siglasAtuais) + '</strong>)' +
+			(melhorPos ? ' — perfil mais próximo: <strong>' + escapeHtmlAderencia(melhorPos) + '</strong>.' : '.');
+	}
+
+	var html = '' +
+		'<div class="aderencia-header">' +
+			'<span class="aderencia-titulo">Aderência à Posição</span>' +
+			'<span class="aderencia-badge ' + badgeCls + '">' + badgeLabel + (estado !== 'zerado' ? ' &bull; ' + percText : '') + '</span>' +
+		'</div>' +
+		'<div class="aderencia-barra-bg"><div class="aderencia-barra-fill ' + badgeCls + '" style="width:' + barWidth + '%;"></div></div>' +
+		'<p class="aderencia-resumo">' + resumoHtml + '</p>';
+
+	if(isPreview && customNote){
+		html += '<p class="aderencia-preview-note">' + customNote + '</p>';
+	} else if(isPreview){
+		html += '<p class="aderencia-preview-note">Prévia não salva — clique em <strong>Salvar Atributos</strong> para confirmar.</p>';
+	}
+
+	if(podeEditarAderencia && diagSalvo){
+		if(diagSalvo.estado === 'zerado' && (diagSalvo.perfisCompativeis || []).length > 0){
+			var opts = (diagSalvo.perfisCompativeis || []).map(function(nome){
+				return '<option value="' + escapeHtmlAderencia(nome) + '">' + escapeHtmlAderencia(nome) + '</option>';
+			}).join('');
+			html += '<div class="aderencia-acoes">' +
+				'<select id="select-arquetipo-aderencia" class="aderencia-select">' + opts + '</select>' +
+				'<button type="button" id="btn-aplicar-arquetipo" class="btn-aderencia-primary">' +
+					'<span class="material-symbols-outlined">auto_fix_high</span> Preencher por arquétipo' +
+				'</button>' +
+			'</div>';
+		} else if(diagSalvo.estado === 'baixa'){
+			html += '<div class="aderencia-acoes">';
+			if(!diagSalvo.isGoleiro && diagSalvo.melhorPerfilPosicao){
+				html += '<button type="button" id="btn-puxao-suave" class="btn-aderencia-primary">' +
+					'<span class="material-symbols-outlined">tune</span> Aproximar atributos da posição' +
+				'</button>';
+			}
+			var sugs = diagSalvo.posicoesSugeridas || [];
+			if(sugs.length > 0){
+				html += '<div class="aderencia-pos-box">';
+				if(sugs.length > 1){
+					var posOpts = sugs.map(function(s){
+						return '<option value="' + s.idx + '" data-sigla="' + escapeHtmlAderencia(s.sigla) + '" data-nome="' + escapeHtmlAderencia(s.nome) + '">' +
+							escapeHtmlAderencia(s.sigla + ' — ' + s.nome) +
+						'</option>';
+					}).join('');
+					html += '<select id="select-posicao-aderencia" class="aderencia-select">' + posOpts + '</select>';
+				}
+				var firstSug = sugs[0];
+				var btnPosTexto = (sugs.length === 1) ? ('Ajustar posição para ' + firstSug.sigla) : 'Ajustar posição';
+				html += '<button type="button" id="btn-ajustar-posicao" class="btn-aderencia-secondary" data-single-idx="' + (sugs.length === 1 ? firstSug.idx : '') + '">' +
+					'<span class="material-symbols-outlined">swap_horiz</span> <span class="btn-pos-label">' + escapeHtmlAderencia(btnPosTexto) + '</span>' +
+				'</button>';
+				if(diagSalvo.podeAdicionarPosicao){
+					html += '<label class="aderencia-check-manter">' +
+						'<input type="checkbox" id="chk-manter-posicoes"> Manter posições atuais (adicionar)' +
+					'</label>';
+				}
+				html += '</div>';
+			}
+			html += '</div>';
+		}
+	}
+
+	$card.html(html);
+}
+
+$("#card-aderencia-posicao").on("click", "#btn-aplicar-arquetipo", function(){
+	var $btn = $(this);
+	var perfil = $("#select-arquetipo-aderencia").val() || '';
+	$btn.prop("disabled", true);
+	var fd = new FormData();
+	fd.append('acao', 'preview_arquetipo');
+	fd.append('idJogador', idJogadorAtual);
+	fd.append('perfil', perfil);
+
+	$.ajax({
+		url: '../jogadores/alterar_atributos.php',
+		type: 'POST',
+		dataType: 'json',
+		cache: false,
+		processData: false,
+		contentType: false,
+		data: fd
+	}).done(function(data){
+		if(data.success){
+			attribute_chart(data.attributeArray, isGoleiro);
+			update_personality(data.personalidade || {});
+			aderenciaAtual = data.aderencia || aderenciaAtual;
+			if(data.aderenciaSalva) aderenciaSalva = data.aderenciaSalva;
+			var note = 'Prévia aplicada (<strong>' + escapeHtmlAderencia(data.perfilAplicado || perfil) + '</strong>) — clique em <strong>Salvar Atributos</strong> para confirmar.';
+			render_aderencia(aderenciaAtual, aderenciaSalva, true, note);
+			$("#container-salvar-atributos").show();
+		} else {
+			alert(data.error || 'Não foi possível aplicar o arquétipo.');
+		}
+	}).fail(function(){
+		alert('Erro ao comunicar com o servidor.');
+	}).always(function(){
+		$btn.prop("disabled", false);
+	});
+});
+
+$("#card-aderencia-posicao").on("click", "#btn-puxao-suave", function(){
+	var $btn = $(this);
+	$btn.prop("disabled", true);
+	var fd = new FormData();
+	fd.append('acao', 'preview_puxao');
+	fd.append('idJogador', idJogadorAtual);
+
+	$.ajax({
+		url: '../jogadores/alterar_atributos.php',
+		type: 'POST',
+		dataType: 'json',
+		cache: false,
+		processData: false,
+		contentType: false,
+		data: fd
+	}).done(function(data){
+		if(data.success){
+			attribute_chart(data.attributeArray, isGoleiro);
+			update_personality(data.personalidade || {});
+			aderenciaAtual = data.aderencia || aderenciaAtual;
+			if(data.aderenciaSalva) aderenciaSalva = data.aderenciaSalva;
+			var note = 'Prévia aproximada em direção a <strong>' + escapeHtmlAderencia(data.perfilAlvo || '') + '</strong> — clique em <strong>Salvar Atributos</strong> para confirmar.';
+			render_aderencia(aderenciaAtual, aderenciaSalva, true, note);
+			$("#container-salvar-atributos").show();
+		} else {
+			alert(data.error || 'Não foi possível aproximar os atributos.');
+		}
+	}).fail(function(){
+		alert('Erro ao comunicar com o servidor.');
+	}).always(function(){
+		$btn.prop("disabled", false);
+	});
+});
+
+$("#card-aderencia-posicao").on("click", "#btn-ajustar-posicao", function(){
+	var $btn = $(this);
+	var sugs = (aderenciaSalva && aderenciaSalva.posicoesSugeridas) ? aderenciaSalva.posicoesSugeridas : [];
+	var posIndex = $btn.attr('data-single-idx');
+	if(!posIndex){
+		posIndex = $("#select-posicao-aderencia").val();
+	}
+	posIndex = parseInt(posIndex, 10);
+	if(isNaN(posIndex)) return;
+
+	var sugObj = null;
+	for(var i = 0; i < sugs.length; i++){
+		if(parseInt(sugs[i].idx, 10) === posIndex){
+			sugObj = sugs[i];
+			break;
+		}
+	}
+	var novaSigla = sugObj ? sugObj.sigla : '';
+	var atuaisSiglas = (aderenciaSalva && aderenciaSalva.posicoesAtuais ? aderenciaSalva.posicoesAtuais : []).map(function(p){ return p.sigla; }).join('-') || 'Sem posição';
+	var manter = $("#chk-manter-posicoes").is(":checked");
+	var modo = manter ? 'adicionar' : 'substituir';
+	var resumoMudanca = manter
+		? ('Adicionar ' + novaSigla + ' mantendo as posições atuais (' + atuaisSiglas + ')?')
+		: ('Alterar posição de ' + atuaisSiglas + ' para ' + novaSigla + '?');
+
+	if(!confirm(resumoMudanca + '\nO valor de passe do jogador será mantido inalterado.')){
+		return;
+	}
+
+	$btn.prop("disabled", true);
+	var fd = new FormData();
+	fd.append('idJogador', idJogadorAtual);
+	fd.append('posIndex', posIndex);
+	fd.append('modo', modo);
+
+	$.ajax({
+		url: '../jogadores/ajustar_posicao_aderencia.php',
+		type: 'POST',
+		dataType: 'json',
+		cache: false,
+		processData: false,
+		contentType: false,
+		data: fd
+	}).done(function(data){
+		if(data.success){
+			atualizar_campinho_posicoes(data.stringPosicoes);
+			aderenciaSalva = data.aderenciaSalva || data.aderencia;
+			aderenciaAtual = aderenciaSalva;
+			render_aderencia(aderenciaAtual, aderenciaSalva, false);
+		} else {
+			alert(data.error || 'Não foi possível ajustar a posição.');
+			$btn.prop("disabled", false);
+		}
+	}).fail(function(){
+		alert('Erro ao comunicar com o servidor.');
+		$btn.prop("disabled", false);
+	});
+});
 	
 function update_personality(personalidade){
-	
-// add personalidade
-
-$("#personalidade").html(
-		"<div class='fundo-barra'><div class='barra-cheia' style='width:" + Object.values(personalidade)[0] + "%'></div><p class='texto-barra'>"+ Object.keys(personalidade)[0] +" ("+ (Object.values(personalidade)[0]).toFixed(2) +"%)</p></div>"
-		+ "<div class='fundo-barra'><div class='barra-cheia' style='width:" + Object.values(personalidade)[1] + "%'></div><p class='texto-barra'>"+ Object.keys(personalidade)[1] +" ("+ (Object.values(personalidade)[1]).toFixed(2) +"%)</p></div>"
-		+ "<div class='fundo-barra'><div class='barra-cheia' style='width:" + Object.values(personalidade)[2] + "%'></div><p class='texto-barra'>"+ Object.keys(personalidade)[2] +" ("+ (Object.values(personalidade)[2]).toFixed(2) +"%)</p></div>"
-);
-
+	var keys = Object.keys(personalidade || {}).slice(0, 3);
+	var vals = Object.values(personalidade || {}).slice(0, 3);
+	if(keys.length === 0){
+		$("#personalidade").html("<p class='aderencia-sem-perfil'>Sem perfil definido para os atributos atuais.</p>");
+		return;
+	}
+	var html = "";
+	for(var i = 0; i < keys.length; i++){
+		var v = Number(vals[i]) || 0;
+		html += "<div class='fundo-barra'><div class='barra-cheia' style='width:" + v + "%'></div><p class='texto-barra'>" + escapeHtmlAderencia(keys[i]) + " (" + v.toFixed(2) + "%)</p></div>";
+	}
+	$("#personalidade").html(html);
 }
 	
 	
@@ -245,6 +509,7 @@ function level_distributor(){
   var level = <?php echo $nivel_jogador;?> ;
   
   var formData = new FormData();
+  formData.append('idJogador', idJogadorAtual);
 
   
   if(isGoleiro){
@@ -321,6 +586,11 @@ function level_distributor(){
 	  
 	  attribute_chart(data.attributeArray, isGoleiro);
 	  update_personality (data.personalidade);
+	  if(data.aderencia){
+		  aderenciaAtual = data.aderencia;
+		  if(data.aderenciaSalva) aderenciaSalva = data.aderenciaSalva;
+		  render_aderencia(aderenciaAtual, aderenciaSalva, true);
+	  }
 	  });
   
   
@@ -410,6 +680,11 @@ function level_distributor(){
 						  $("#container-salvar-atributos").hide();
 						    attribute_chart(data.attributeArray, isGoleiro);
 							update_personality (data.personalidade);
+							if(data.aderenciaSalva){
+								aderenciaSalva = data.aderenciaSalva;
+								aderenciaAtual = data.aderencia || data.aderenciaSalva;
+								render_aderencia(aderenciaAtual, aderenciaSalva, false);
+							}
 						  
 					  },
 					  error: function(data) {
@@ -667,10 +942,15 @@ echo "<div id='info_geral'>";
  echo "<div id='mostrador-atributos' class='{$mostradorClass}'>";
 	 echo "<div id='attribute-chart'></div>";
 	 echo "<div id='personalidade'>";
-		echo "<div class='fundo-barra'><div class='barra-cheia' style='width:" . array_values($personalidade)[0]. "%'></div><p class='texto-barra'>".array_keys($personalidade)[0] ." (".array_values($personalidade)[0]."%)"."</p></div>";
-		echo "<div class='fundo-barra'><div class='barra-cheia' style='width:" . array_values($personalidade)[1]. "%'></div><p class='texto-barra'>".array_keys($personalidade)[1]." (".array_values($personalidade)[1]."%)"."</p></div>";
-		echo "<div class='fundo-barra'><div class='barra-cheia' style='width:" . array_values($personalidade)[2]. "%'></div><p class='texto-barra'>".array_keys($personalidade)[2]." (".array_values($personalidade)[2]."%)"."</p></div>";
+	 if (!empty($personalidade)) {
+		foreach (array_slice($personalidade, 0, 3, true) as $nomePerfil => $percPerfil) {
+			echo "<div class='fundo-barra'><div class='barra-cheia' style='width:" . $percPerfil . "%'></div><p class='texto-barra'>" . htmlspecialchars((string)$nomePerfil) . " (" . $percPerfil . "%)</p></div>";
+		}
+	 } else {
+		echo "<p class='aderencia-sem-perfil'>Sem perfil definido para os atributos atuais.</p>";
+	 }
 	 echo "</div>";
+	 echo "<div id='card-aderencia-posicao' class='aderencia-card'></div>";
  echo "</div>";
  echo "</div>";
  echo "</div>";

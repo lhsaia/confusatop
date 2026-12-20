@@ -9,6 +9,47 @@
   },
     "days": [
     {
+      "id": "day_20_12_2026",
+      "date": "20/12/2026",
+      "items": [
+        {
+          "badge": "new",
+          "title": "Aderência de atributos e posição na ficha do jogador",
+          "desc": "Adicionado indicador individual de aderência entre posição e atributos na ficha do jogador, com preenchimento por arquétipo para atletas sem atributos, aproximação suave ou ajuste de posição (preservando o lado de campo e sem alterar o passe) para casos desalinhados, além de três novos perfis (Ponta Agudo, Lateral Construtor e Goleiro Líbero)."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Correção na seleção e salvamento de árbitros em competições",
+          "desc": "Competições nacionais e criadas automaticamente a partir de ligas agora carregam apenas os árbitros do país selecionado, e o salvamento das opções passou a preservar exatamente os árbitros escolhidos sem adicionar outros indevidamente."
+        },
+        {
+          "badge": "new",
+          "title": "Datas Individuais por Rodada nas Competições",
+          "desc": "Agora é possível definir a data de cada rodada ou fase individualmente nas opções da competição (estilo Scheduler), com preenchimento automático pela regra, deslocamento em cascata e reaplicação segura apenas nos jogos ainda não simulados."
+        },
+        {
+          "badge": "new",
+          "title": "Montar campeonato a partir de uma liga",
+          "desc": "Adicionado botão na tela da liga para criar uma competição já pré-preenchida com nome, país, gênero, logo, troféu e todos os times da liga importados automaticamente."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Validação nos endpoints de sugestões",
+          "desc": "Corrigidos avisos de chaves indefinidas em toggle_like.php e include_suggestion.php quando acessados sem sessão ativa ou sem parâmetros POST obrigatórios."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Validação de parâmetros na pesquisa do mercado",
+          "desc": "Corrigido erro fatal e avisos do PHP 8 quando pesquisa.php era acessado sem parâmetros POST válidos."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Correção de avisos PHP no Escudos Pop",
+          "desc": "Corrigidos avisos de chaves indefinidas, variável não inicializada e uso de strip_tags com valor nulo nos endpoints de palpites do Escudos Pop."
+        }
+      ]
+    },
+    {
       "id": "day_19_12_2026",
       "date": "19/12/2026",
       "items": [

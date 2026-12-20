@@ -46,7 +46,77 @@ class Jogador{
         if (!self::$schemaChecked) {
             $this->ensureDataFalecimentoColumn();
             $this->ensureExternalIDColumn();
+            $this->ensureExtraPerfis();
             self::$schemaChecked = true;
+        }
+    }
+
+    /**
+     * Garante idempotentemente os perfis extras na tabela `perfis`.
+     */
+    private function ensureExtraPerfis() {
+        try {
+            require_once dirname(__DIR__) . '/lib/aderencia_jogador.php';
+            $extras = aderencia_perfis_extras();
+            if (empty($extras)) {
+                return;
+            }
+
+            $stmtExist = $this->conn->query("SELECT nome FROM perfis");
+            if (!$stmtExist) {
+                return;
+            }
+            $existentes = [];
+            while ($row = $stmtExist->fetch(PDO::FETCH_ASSOC)) {
+                if (!empty($row['nome'])) {
+                    $existentes[trim((string)$row['nome'])] = true;
+                }
+            }
+
+            $faltantes = [];
+            foreach ($extras as $extra) {
+                if (!isset($existentes[$extra['nome']])) {
+                    $faltantes[] = $extra;
+                }
+            }
+            if (empty($faltantes)) {
+                return;
+            }
+
+            $incluirSoma = false;
+            $checkSoma = $this->conn->query("SHOW COLUMNS FROM perfis LIKE 'soma'");
+            if ($checkSoma && ($colInfo = $checkSoma->fetch(PDO::FETCH_ASSOC))) {
+                $extraCol = strtoupper((string)($colInfo['Extra'] ?? ''));
+                if (strpos($extraCol, 'GENERATED') === false && strpos($extraCol, 'VIRTUAL') === false && strpos($extraCol, 'STORED') === false) {
+                    $incluirSoma = true;
+                }
+            }
+
+            $cols = [
+                'nome', 'reflexos', 'seguranca', 'saidas', 'jogoAereo', 'lancamentos', 'defesaPenaltis',
+                'marcacao', 'visaoJogo', 'cruzamentos', 'tecnica', 'finalizacao', 'velocidade',
+                'desarme', 'movimentacao', 'cabeceamento', 'controleBola', 'faroGol', 'forca'
+            ];
+            if ($incluirSoma) {
+                $cols[] = 'soma';
+            }
+
+            $placeholders = array_map(function($c) { return ':' . $c; }, $cols);
+            $sql = "INSERT INTO perfis (`" . implode('`, `', $cols) . "`) VALUES (" . implode(', ', $placeholders) . ")";
+            $stmtIns = $this->conn->prepare($sql);
+
+            foreach ($faltantes as $perfil) {
+                foreach ($cols as $c) {
+                    if ($c === 'nome') {
+                        $stmtIns->bindValue(':nome', $perfil['nome']);
+                    } else {
+                        $stmtIns->bindValue(':' . $c, (int)($perfil[$c] ?? 0), PDO::PARAM_INT);
+                    }
+                }
+                $stmtIns->execute();
+            }
+        } catch (Throwable $e) {
+            // Silencioso para não interromper fluxos caso a tabela perfis não esteja acessível
         }
     }
 
@@ -2691,17 +2761,27 @@ return $stmt;
 				return $stmt->fetchAll(PDO::FETCH_ASSOC);
 			});
 			$array_jogador = array_pop($array_personalidades);
+			if (!$array_jogador || !is_array($array_jogador)) {
+				return [];
+			}
 			$atributos_jogador = array_slice($array_jogador, 2);
-			
-			$coletor_perc =array();
-			
+			$soma_norm = 0.0;
+			foreach ($atributos_jogador as $v) {
+				$soma_norm += (float)($v ?? 0);
+			}
+			if ($soma_norm <= 0.0) {
+				return [];
+			}
+
+			$coletor_perc = array();
+
 			foreach($array_personalidades as $personalidade){
 				$somatorio_diferenca = 0;
 				$atributos_personalidade = array_slice($personalidade,2);
 				foreach($atributos_personalidade as $key => $atributo){
-					$somatorio_diferenca += abs($atributos_jogador[$key] - $atributo);
+					$somatorio_diferenca += abs((float)($atributos_jogador[$key] ?? 0) - (float)($atributo ?? 0));
 				}
-				$coletor_perc[$personalidade["nome"]] =  round(1-$somatorio_diferenca,4)*100;
+				$coletor_perc[$personalidade["nome"]] = round(1-$somatorio_diferenca,4)*100;
 			} 
 			
 			arsort($coletor_perc);
@@ -5031,6 +5111,50 @@ public function resolverEmprestimos(){
         });
 
         return $duplicatas;
+    }
+
+    /**
+     * Carrega todos os perfis da tabela `perfis` com chaves normalizadas em camelCase.
+     *
+     * @return array
+     */
+    public function listarPerfis() {
+        try {
+            require_once dirname(__DIR__) . '/lib/aderencia_jogador.php';
+            $stmt = $this->conn->query("SELECT * FROM perfis ORDER BY ID");
+            if (!$stmt) {
+                return aderencia_mesclar_perfis([]);
+            }
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $normalizados = [];
+            foreach ($rows as $row) {
+                $normalizados[] = aderencia_normalizar_registro($row);
+            }
+            return aderencia_mesclar_perfis($normalizados);
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
+
+    /**
+     * Atualiza apenas StringPosicoes do jogador sem recalcular Valor (passe).
+     *
+     * @param int $idJogador
+     * @param string $novaStringPosicoes
+     * @return bool
+     */
+    public function atualizarStringPosicoesSemPasse($idJogador, $novaStringPosicoes) {
+        $idJogadorInt = (int)$idJogador;
+        $sp = (string)$novaStringPosicoes;
+        if ($idJogadorInt <= 0 || !preg_match('/^[01]{15}$/', $sp) || strpos($sp, '1') === false) {
+            return false;
+        }
+
+        $query = "UPDATE " . $this->table_name . " SET StringPosicoes = :sp WHERE ID = :id";
+        $stmt = $this->conn->prepare($query);
+        $stmt->bindValue(':sp', $sp, PDO::PARAM_STR);
+        $stmt->bindValue(':id', $idJogadorInt, PDO::PARAM_INT);
+        return $stmt->execute();
     }
 
 }
