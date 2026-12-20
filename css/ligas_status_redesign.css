@@ -350,3 +350,64 @@ body {
 .sr-only {
   display: none !important;
 }
+
+/* Cabeçalho da Liga com botão de ação inline */
+.league-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.league-header-identity {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.header-actions-container {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.btn-montar-campeonato {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  color: #ffffff !important;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-decoration: none !important;
+  width: auto !important;
+  max-width: fit-content;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.btn-montar-campeonato:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(2, 132, 199, 0.35);
+  color: #ffffff !important;
+}
+
+.btn-montar-campeonato .material-symbols-outlined {
+  font-size: 1.15rem;
+}
+
+@media (max-width: 768px) {
+  .btn-montar-campeonato {
+    width: auto !important;
+    max-width: fit-content;
+  }
+}

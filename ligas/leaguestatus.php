@@ -90,21 +90,43 @@ if($isOwnerOrAdmin){
 } else {
 	$baseLink = "/times/team_presentation_magazine";
 }
+
+$total_rows = $time->countAll(null, $idLiga);
+$isOfficialConfusaCountry = false;
+if ((int)$idPais > 0) {
+	$stCheckPaisLiga = $db->prepare("SELECT federacao, dono FROM paises WHERE id = ? LIMIT 1");
+	$stCheckPaisLiga->execute([(int)$idPais]);
+	$rPaisLiga = $stCheckPaisLiga->fetch(PDO::FETCH_ASSOC);
+	if ($rPaisLiga && !empty($rPaisLiga['federacao']) && intval($rPaisLiga['dono']) !== 0 && in_array(intval($rPaisLiga['federacao']), [1, 2, 3, 4], true)) {
+		$isOfficialConfusaCountry = true;
+	}
+}
+$canCreateFromLeague = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true && empty($_SESSION['emTestes']) && $total_rows >= 2 && $total_rows <= 128 && $isOfficialConfusaCountry);
 ?>
 
 <iframe id="results_sheet" hidden></iframe>
 
 <main class="propostas-container" style="padding-top: 80px; padding-bottom: 60px;">
 <div class="propostas-card">
-    <div style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap; margin-bottom: 20px;">
-        <img id="bandeiraGrande" src="/images/ligas/<?php echo htmlspecialchars((string)$logo_liga); ?>" style="height: 60px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
-        <?php if(!empty($trofeu_liga)): ?>
-            <img src="/images/trofeus/<?php echo htmlspecialchars((string)$trofeu_liga); ?>" alt="Troféu da Liga" title="Troféu da Liga" style="height: 60px; max-width: 60px; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.2));">
-        <?php endif; ?>
-        <div>
-            <h2 class="propostas-title" style="margin: 0; text-align: left;"><?php echo htmlspecialchars((string)$nome_liga); ?></h2>
-            <h3 style="margin: 4px 0 0 0; font-size: 1rem;"><a href="paisstatus.php?country=<?php echo $idPais; ?>" style="color: #0284c7; text-decoration: none; font-weight: 600;"><?php echo htmlspecialchars((string)$pais_liga); ?></a> - Tier <?php echo $tier_liga; ?><?php if(!empty($limite_idade_liga)) echo " • <span style='background: rgba(2, 132, 199, 0.1); color: #0284c7; font-weight: 600; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem;'>Sub-" . htmlspecialchars((string)$limite_idade_liga) . "</span>"; ?></h3>
+    <div class="league-header-bar">
+        <div class="league-header-identity">
+            <img id="bandeiraGrande" src="/images/ligas/<?php echo htmlspecialchars((string)$logo_liga); ?>" style="height: 60px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+            <?php if(!empty($trofeu_liga)): ?>
+                <img src="/images/trofeus/<?php echo htmlspecialchars((string)$trofeu_liga); ?>" alt="Troféu da Liga" title="Troféu da Liga" style="height: 60px; max-width: 60px; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.2));">
+            <?php endif; ?>
+            <div>
+                <h2 class="propostas-title" style="margin: 0; text-align: left;"><?php echo htmlspecialchars((string)$nome_liga); ?></h2>
+                <h3 style="margin: 4px 0 0 0; font-size: 1rem;"><a href="paisstatus.php?country=<?php echo $idPais; ?>" style="color: #0284c7; text-decoration: none; font-weight: 600;"><?php echo htmlspecialchars((string)$pais_liga); ?></a> - Tier <?php echo $tier_liga; ?><?php if(!empty($limite_idade_liga)) echo " • <span style='background: rgba(2, 132, 199, 0.1); color: #0284c7; font-weight: 600; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem;'>Sub-" . htmlspecialchars((string)$limite_idade_liga) . "</span>"; ?></h3>
+            </div>
         </div>
+        <?php if($canCreateFromLeague): ?>
+            <div class="header-actions-container">
+                <a href="/competicoes/criar_competicao.php?from_liga=<?php echo $idLiga; ?>" class="btn-montar-campeonato" title="Criar uma nova competição já preenchida com todos os times desta liga">
+                    <span class="material-symbols-outlined">emoji_events</span>
+                    <span>Montar Campeonato</span>
+                </a>
+            </div>
+        <?php endif; ?>
     </div>
     
     <div id="errorbox"></div>
@@ -117,9 +139,6 @@ if($isOwnerOrAdmin){
 
     // the page where this paging is used
     $page_url = "leaguestatus.php?league=" . $idLiga . "&";
-
-    // count all products in the database to calculate total pages
-    $total_rows = $time->countAll(null,$idLiga);
 
     $perc_estrangeiros = $jogadores > 0 ? number_format(($estrangeiros / $jogadores)*100,1)."%" : "0%";
     ?>

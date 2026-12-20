@@ -461,3 +461,80 @@ a.btn-hero-delete:hover {
     padding-top: 1rem;
   }
 }
+
+/* Flash Banner de Criação / Importação de Liga */
+.comp-flash-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px 20px;
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+}
+
+.comp-flash-banner.is-success {
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  color: #065f46;
+}
+
+.comp-flash-banner.is-warning {
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.4);
+  color: #92400e;
+}
+
+.comp-flash-icon {
+  font-size: 1.65rem;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.comp-flash-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.comp-flash-title {
+  display: block;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1rem;
+  margin-bottom: 4px;
+}
+
+.comp-flash-message {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.comp-flash-skipped-list {
+  margin: 8px 0 0 0;
+  padding-left: 18px;
+  font-size: 0.85rem;
+}
+
+.comp-flash-skipped-list li {
+  margin-bottom: 4px;
+}
+
+.comp-flash-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  width: 28px !important;
+  height: 28px;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.75;
+  transition: opacity 0.2s ease;
+}
+
+.comp-flash-close:hover {
+  opacity: 1;
+}

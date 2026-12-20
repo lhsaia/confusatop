@@ -2723,5 +2723,366 @@ class Competicao_clube{
 			return ['success' => false, 'error' => 'Falha ao excluir competição: ' . $e->getMessage()];
 		}
 	}
+
+	/**
+	 * Valida em lote a integridade de clubes do portal antes da importação para uma competição.
+	 */
+	public function validarIntegridadeTimesPortal($teams) {
+		$result = [
+			'valid' => [],
+			'invalid' => [],
+			'errorsByClubId' => []
+		];
+
+		if (empty($teams) || !is_array($teams)) {
+			return $result;
+		}
+
+		$docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : dirname(__DIR__);
+		include_once($docRoot . "/objetos/time.php");
+		$timeObj = new Time($this->conn);
+
+		$ids = [];
+		$idsByName = [];
+		foreach ($teams as $club) {
+			$clubId = intval($club['ID'] ?? 0);
+			if ($clubId <= 0) {
+				continue;
+			}
+			$ids[] = $clubId;
+			$clubNameKey = trim((string)($club['Nome'] ?? ''));
+			if (!isset($idsByName[$clubNameKey])) {
+				$idsByName[$clubNameKey] = [];
+			}
+			$idsByName[$clubNameKey][] = $clubId;
+		}
+
+		if (empty($ids)) {
+			return $result;
+		}
+
+		$errorsByClubId = [];
+		$addErrorByName = function($clubName, $reason) use (&$idsByName, &$errorsByClubId) {
+			$key = trim((string)$clubName);
+			if (!isset($idsByName[$key])) {
+				return;
+			}
+			foreach ($idsByName[$key] as $cid) {
+				if (!isset($errorsByClubId[$cid])) {
+					$errorsByClubId[$cid] = [];
+				}
+				if (!in_array($reason, $errorsByClubId[$cid], true)) {
+					$errorsByClubId[$cid][] = $reason;
+				}
+			}
+		};
+
+		if ($elencoMenor = $timeObj->verificarElencoMenor(null, $ids)) {
+			foreach ($elencoMenor as $timeErro) {
+				$addErrorByName($timeErro[0] ?? '', "Possui menos de 13 jogadores no elenco");
+			}
+		}
+		if ($elencoMaior = $timeObj->verificarElencoMaior(null, $ids)) {
+			foreach ($elencoMaior as $timeErro) {
+				$addErrorByName($timeErro[0] ?? '', "Possui mais de 23 jogadores no elenco");
+			}
+		}
+		if ($capitaoTime = $timeObj->verificarCapitao(null, $ids)) {
+			foreach ($capitaoTime as $timeErro) {
+				$addErrorByName($timeErro[0] ?? '', "Sem capitão definido");
+			}
+		}
+		if ($penaltisTime = $timeObj->verificarPenaltis(null, $ids)) {
+			foreach ($penaltisTime as $timeErro) {
+				$addErrorByName($timeErro[0] ?? '', "Sem todos os cobradores de pênaltis definidos");
+			}
+		}
+		if ($goleirosTime = $timeObj->verificarGoleiros(null, $ids)) {
+			foreach ($goleirosTime as $timeErro) {
+				$addErrorByName($timeErro[0] ?? '', "Número incorreto de goleiros escalados");
+			}
+		}
+		if ($escalacaoTime = $timeObj->verificarEscalacoes(null, $ids)) {
+			foreach ($escalacaoTime as $timeErro) {
+				$addErrorByName($timeErro[0] ?? '', "Não possui os 11 titulares escalados");
+			}
+		}
+		if ($aposentadosTime = $timeObj->verificarAposentados(null, $ids)) {
+			foreach ($aposentadosTime as $timeErro) {
+				$addErrorByName($timeErro[0] ?? '', "Possui jogadores acima da idade limite");
+			}
+		}
+		if ($tecnicosTimes = $timeObj->verificarTecnicos(null, $ids)) {
+			foreach ($tecnicosTimes as $tecErr) {
+				$qtd = intval($tecErr[1] ?? 0);
+				if ($qtd === 0) {
+					$msgTec = "Sem técnico definido";
+				} elseif ($qtd > 1) {
+					$msgTec = "Possui {$qtd} técnicos vinculados simultaneamente";
+				} else {
+					$msgTec = "Problema no cadastro de técnico";
+				}
+				$addErrorByName($tecErr[0] ?? '', $msgTec);
+			}
+		}
+		if ($climaEstadioTimes = $timeObj->verificarClimaEstadio(null, $ids)) {
+			foreach ($climaEstadioTimes as $timeErro) {
+				$addErrorByName($timeErro[0] ?? '', "Sem estádio associado ou estádio sem clima cadastrado");
+			}
+		}
+
+		foreach ($teams as $club) {
+			$clubId = intval($club['ID'] ?? 0);
+			if ($clubId <= 0) {
+				continue;
+			}
+			if (isset($errorsByClubId[$clubId])) {
+				$result['invalid'][] = [
+					'club' => $club,
+					'reasons' => $errorsByClubId[$clubId]
+				];
+			} else {
+				$result['valid'][] = $club;
+			}
+		}
+
+		$result['errorsByClubId'] = $errorsByClubId;
+		return $result;
+	}
+
+	/**
+	 * Importa os times de uma liga para o SQLite e tabela competicao_times da competição.
+	 */
+	public function importarTimesLiga($idCompeticao, $leagueTeams, $idPaisPadrao, $sqliteDb = null) {
+		$idCompeticao = intval($idCompeticao);
+		$idPaisPadrao = intval($idPaisPadrao);
+		$totalTeams = is_array($leagueTeams) ? count($leagueTeams) : 0;
+
+		if ($idCompeticao <= 0 || $totalTeams === 0) {
+			return [
+				'imported' => 0,
+				'total' => $totalTeams,
+				'skipped' => [],
+				'sqlite_error' => null
+			];
+		}
+
+		$validation = $this->validarIntegridadeTimesPortal($leagueTeams);
+		$docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : dirname(__DIR__);
+
+		if ($sqliteDb === null) {
+			include_once($docRoot . "/config/sqliteDatabase.php");
+			$sqliteDb = new SQLiteDatabase();
+			$sqliteDb->fileName = $docRoot . "/competicoes/databases/" . $idCompeticao . "-database.db3";
+			$sqliteDb->getConnection();
+			if ($sqliteDb->conn !== null) {
+				$sqliteDb->prepareTables();
+			}
+		}
+
+		include_once($docRoot . "/objetos/time.php");
+		include_once($docRoot . "/objetos/jogador.php");
+		include_once($docRoot . "/objetos/tecnico.php");
+		include_once($docRoot . "/objetos/estadio.php");
+		include_once($docRoot . "/objetos/clima.php");
+
+		$timeObj = new Time($this->conn);
+		$jogadorObj = new Jogador($this->conn);
+		$tecnicoObj = new Tecnico($this->conn);
+		$estadioObj = new Estadio($this->conn);
+		$novoClimaObj = new Clima($this->conn);
+
+		$escSql = function($val) {
+			return str_replace("'", "''", (string)$val);
+		};
+		$escName = function($val) {
+			return str_replace("'", "''", html_entity_decode((string)$val, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+		};
+
+		if (!empty($validation['valid'])) {
+			$megaQuery = "BEGIN TRANSACTION; ";
+
+			foreach ($validation['valid'] as $club) {
+				$timePortal = intval($club['ID']);
+
+				// Técnico
+				$stmt = $tecnicoObj->exportacao(null, $timePortal);
+				while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+					$nomeTecnico = $escName($row['Nome'] ?? '');
+					$nivTec = intval($row['Nivel'] ?? 5);
+					if ($nivTec < 1 || $nivTec > 10) $nivTec = 5;
+					$menTec = intval($row['Mentalidade'] ?? 3);
+					if ($menTec < 1 || $menTec > 5) $menTec = 3;
+					$estTec = intval($row['Estilo'] ?? 3);
+					if ($estTec < 1 || $estTec > 5) $estTec = 3;
+					$megaQuery .= "INSERT OR REPLACE INTO tecnico (ID, Nome, Idade, Nivel, Mentalidade, Estilo) VALUES ('{$row['ID']}', '{$nomeTecnico}', '{$row['Idade']}', '{$nivTec}', '{$menTec}', '{$estTec}'); ";
+				}
+
+				// Jogadores
+				$stmt = $jogadorObj->exportacao(null, $timePortal);
+				while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+					$sp = str_pad((string)($row['StringPosicoes'] ?? ''), 15, '0');
+					$megaQuery .= "INSERT OR REPLACE INTO posicaojogador (Jogador, G, LD, LE, Z, AD, AE, V, MD, ME, MC, PD, PE, MA, Am, Aa) VALUES ('{$row['idJogador']}', '{$sp[0]}', '{$sp[1]}', '{$sp[2]}', '{$sp[3]}', '{$sp[4]}', '{$sp[5]}', '{$sp[6]}', '{$sp[7]}', '{$sp[8]}', '{$sp[9]}', '{$sp[10]}', '{$sp[11]}', '{$sp[12]}', '{$sp[13]}', '{$sp[14]}'); ";
+
+					$nomeJogador = $escName($row['nomeJogador'] ?? '');
+					$megaQuery .= "INSERT OR REPLACE INTO jogador (ID, Nome, Idade, Nivel, Potencial, CrescBase, Mentalidade, CobradorFalta) VALUES ('{$row['idJogador']}', '{$nomeJogador}', '{$row['Idade']}', '{$row['Nivel']}', '0' , '0', '{$row['Mentalidade']}', '{$row['CobradorFalta']}'); ";
+
+					$testeNacionalidade = $escSql($row['Nacionalidade'] != null ? $row['Nacionalidade'] : '-');
+					$megaQuery .= "INSERT OR REPLACE INTO nacionalidades (ID_Jogador, Nacionalidade) VALUES ('{$row['idJogador']}', '{$testeNacionalidade}'); ";
+
+					if ($sp[0] == 1) {
+						$megaQuery .= "INSERT OR REPLACE INTO atributosgoleiro (Goleiro, Reflexos, Seguranca, Saidas, JogoAereo, Lancamentos, DefesaPenaltis, Determinacao, determinacaoOriginal) VALUES ('{$row['idJogador']}', '{$row['Reflexos']}', '{$row['Seguranca']}', '{$row['Saidas']}', '{$row['JogoAereo']}', '{$row['Lancamentos']}', '{$row['DefesaPenaltis']}', '1', '1'); ";
+						$somaZero = abs(($row['Nivel'] * 0.50) - ($row['somaAtributos']));
+						if ($somaZero > 0.5) {
+							$megaQuery .= "INSERT OR REPLACE INTO jogadorpendente (idJogador) VALUES ('{$row['idJogador']}'); ";
+						}
+					} else {
+						$megaQuery .= "INSERT OR REPLACE INTO atributosjogador (Jogador, Marcacao, Desarme, VisaoJogo, Movimentacao, Cruzamentos, Cabeceamento, Tecnica, ControleBola, Finalizacao, FaroGol, Velocidade, Forca, Determinacao, determinacaoOriginal) VALUES ('{$row['idJogador']}', '{$row['Marcacao']}', '{$row['Desarme']}', '{$row['VisaoJogo']}', '{$row['Movimentacao']}', '{$row['Cruzamentos']}', '{$row['Cabeceamento']}', '{$row['Tecnica']}', '{$row['ControleBola']}', '{$row['Finalizacao']}', '{$row['FaroGol']}', '{$row['Velocidade']}', '{$row['Forca']}', '1', '1'); ";
+						$somaZero = abs(($row['Nivel'] * 0.65) - ($row['somaAtributos']));
+						if ($somaZero > 0.5) {
+							$megaQuery .= "INSERT OR REPLACE INTO jogadorpendente (idJogador) VALUES ('{$row['idJogador']}'); ";
+						}
+					}
+				}
+
+				// Estádio
+				$stmt = $estadioObj->exportacao(null, $timePortal);
+				while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+					$nomeEstadio = $escName($row['Nome'] ?? '');
+					$megaQuery .= "INSERT OR REPLACE INTO estadio (ID, Nome, Capacidade, Clima, Altitude, Caldeirao) VALUES ('{$row['ID']}', '{$nomeEstadio}', '{$row['Capacidade']}', '{$row['Clima']}', '{$row['Altitude']}', '{$row['Caldeirao']}'); ";
+				}
+
+				// Clima
+				$stmt = $novoClimaObj->exportacao(null, $timePortal);
+				while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+					$nomeClima = $escName($row['nomeClima'] ?? '');
+					$megaQuery .= "INSERT OR REPLACE INTO clima (ID, Nome, TempVerao, EstiloVerao, TempOutono, EstiloOutono, TempInverno, EstiloInverno, TempPrimavera, EstiloPrimavera, Hemisferio) VALUES ('{$row['idClima']}', '{$nomeClima}', '{$row['TempVerao']}', '{$row['EstiloVerao']}', '{$row['TempOutono']}', '{$row['EstiloOutono']}', '{$row['TempInverno']}', '{$row['EstiloInverno']}', '{$row['TempPrimavera']}', '{$row['EstiloPrimavera']}', '{$row['Hemisferio']}'); ";
+				}
+
+				// Clube, Elenco e Escalação
+				$stmt = $timeObj->exportacao(null, $timePortal);
+				while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+					$escudoTratado = $escSql("../../images/escudos/" . $row['Escudo']);
+					$uni1Tratado = $escSql("../../images/uniformes/" . $row['Uniforme1']);
+					$uni2Tratado = $escSql("../../images/uniformes/" . $row['Uniforme2']);
+					$nomeExportado = $escName($row['Nome'] ?? '');
+					$tresLetras = $escSql($row['TresLetras'] ?? '');
+
+					$megaQuery .= "INSERT OR REPLACE INTO clube (ID, Nome, TresLetras, Estadio, Escudo, Uni1Cor1, Uni1Cor2, Uni1Cor3, Uniforme1, Uni2Cor1, Uni2Cor2, Uni2Cor3, Uniforme2, MaxTorcedores, Fidelidade) VALUES ('{$row['ID']}', '{$nomeExportado}', '{$tresLetras}', '{$row['Estadio']}', '{$escudoTratado}', '{$row['Uni1Cor1']}', '{$row['Uni1Cor2']}', '{$row['Uni1Cor3']}', '{$uni1Tratado}', '{$row['Uni2Cor1']}', '{$row['Uni2Cor2']}', '{$row['Uni2Cor3']}', '{$uni2Tratado}', '{$row['MaxTorcedores']}', '{$row['Fidelidade']}'); ";
+
+					$elenco = array();
+					$elenco[] = $row['ID'];
+					$newStmt = $timeObj->getElenco($row['ID']);
+					$jogadoresElenco = array();
+					while ($newRow = $newStmt->fetch(PDO::FETCH_ASSOC)) {
+						$jogadoresElenco[] = $newRow['ID'];
+					}
+					for ($i = 0; $i < 23; $i++) {
+						$elenco[] = isset($jogadoresElenco[$i]) ? $jogadoresElenco[$i] : '0';
+					}
+					$tecStmt = $timeObj->getTecnico($row['ID']);
+					$idTecnico = '0';
+					if ($tecRow = $tecStmt->fetch(PDO::FETCH_ASSOC)) {
+						$idTecnico = !empty($tecRow['tecnico']) ? $tecRow['tecnico'] : '0';
+					}
+					$elenco[] = $idTecnico;
+
+					$megaQuery .= "INSERT OR REPLACE INTO elenco (Clube, Jogador1, Jogador2, Jogador3, Jogador4, Jogador5, Jogador6, Jogador7, Jogador8, Jogador9, Jogador10, Jogador11, Jogador12, Jogador13, Jogador14, Jogador15, Jogador16, Jogador17, Jogador18, Jogador19, Jogador20, Jogador21, Jogador22, Jogador23, Tecnico) VALUES ('{$elenco[0]}', '{$elenco[1]}', '{$elenco[2]}', '{$elenco[3]}', '{$elenco[4]}', '{$elenco[5]}', '{$elenco[6]}', '{$elenco[7]}', '{$elenco[8]}', '{$elenco[9]}', '{$elenco[10]}', '{$elenco[11]}', '{$elenco[12]}', '{$elenco[13]}', '{$elenco[14]}', '{$elenco[15]}', '{$elenco[16]}', '{$elenco[17]}', '{$elenco[18]}', '{$elenco[19]}', '{$elenco[20]}', '{$elenco[21]}', '{$elenco[22]}', '{$elenco[23]}', '{$elenco[24]}'); ";
+
+					$escalacao = array();
+					$escalacao[] = $row['ID'];
+					$escStmt = $timeObj->getEscalacao($row['ID']);
+					$titulares = array();
+					while ($escRow = $escStmt->fetch(PDO::FETCH_ASSOC)) {
+						$titulares[] = [
+							'posicao' => $escRow['posicaoBase'] ?? '',
+							'jogador' => $escRow['jogador'] ?? '0'
+						];
+					}
+					for ($i = 0; $i < 11; $i++) {
+						$escalacao[] = isset($titulares[$i]['posicao']) ? $escSql($titulares[$i]['posicao']) : '';
+						$escalacao[] = isset($titulares[$i]['jogador']) ? $titulares[$i]['jogador'] : '0';
+					}
+
+					$capStmt = $timeObj->getCapitao($row['ID']);
+					$idCapitao = '0';
+					if ($capRow = $capStmt->fetch(PDO::FETCH_ASSOC)) {
+						$idCapitao = !empty($capRow['jogador']) ? $capRow['jogador'] : '0';
+					}
+					$escalacao[] = $idCapitao;
+
+					$penStmt = $timeObj->getPenaltis($row['ID']);
+					$batedoresPenalti = array();
+					while ($penRow = $penStmt->fetch(PDO::FETCH_ASSOC)) {
+						$batedoresPenalti[] = !empty($penRow['jogador']) ? $penRow['jogador'] : '0';
+					}
+					for ($i = 0; $i < 3; $i++) {
+						$escalacao[] = isset($batedoresPenalti[$i]) ? $batedoresPenalti[$i] : '0';
+					}
+
+					$megaQuery .= "INSERT OR REPLACE INTO escalacao (Clube, Pos1, Jogador1, Pos2, Jogador2, Pos3, Jogador3, Pos4, Jogador4, Pos5, Jogador5, Pos6, Jogador6, Pos7, Jogador7, Pos8, Jogador8, Pos9, Jogador9, Pos10, Jogador10, Pos11, Jogador11, Capitao, Penalti1, Penalti2, Penalti3) VALUES ('{$escalacao[0]}', '{$escalacao[1]}', '{$escalacao[2]}', '{$escalacao[3]}', '{$escalacao[4]}', '{$escalacao[5]}', '{$escalacao[6]}', '{$escalacao[7]}', '{$escalacao[8]}', '{$escalacao[9]}', '{$escalacao[10]}', '{$escalacao[11]}', '{$escalacao[12]}', '{$escalacao[13]}', '{$escalacao[14]}', '{$escalacao[15]}', '{$escalacao[16]}', '{$escalacao[17]}', '{$escalacao[18]}', '{$escalacao[19]}', '{$escalacao[20]}', '{$escalacao[21]}', '{$escalacao[22]}', '{$escalacao[23]}', '{$escalacao[24]}', '{$escalacao[25]}', '{$escalacao[26]}'); ";
+				}
+			}
+
+			$megaQuery .= "COMMIT; ";
+
+			try {
+				$sqliteDb->directRun($megaQuery);
+			} catch (\Throwable $e) {
+				$skippedOnError = [];
+				foreach ($leagueTeams as $club) {
+					$cid = intval($club['ID'] ?? 0);
+					$skippedOnError[] = [
+						'id' => $cid,
+						'nome' => $club['Nome'] ?? '',
+						'reasons' => $validation['errorsByClubId'][$cid] ?? ['Erro ao gravar dados no banco SQLite da competição.']
+					];
+				}
+				return [
+					'imported' => 0,
+					'total' => $totalTeams,
+					'skipped' => $skippedOnError,
+					'sqlite_error' => $e->getMessage()
+				];
+			}
+		}
+
+		$importedCount = 0;
+		$skipped = [];
+		$slotIndex = 1;
+
+		foreach ($leagueTeams as $club) {
+			$clubId = intval($club['ID'] ?? 0);
+			$paisTime = !empty($club['Pais']) ? intval($club['Pais']) : $idPaisPadrao;
+
+			if ($clubId > 0 && !isset($validation['errorsByClubId'][$clubId])) {
+				if ($this->alterarTimePortal($idCompeticao, $slotIndex, $paisTime, $clubId)) {
+					$importedCount++;
+				} else {
+					$skipped[] = [
+						'id' => $clubId,
+						'nome' => $club['Nome'] ?? '',
+						'reasons' => ['Falha ao registrar vaga na competição.']
+					];
+				}
+			} else {
+				$this->alterarPaisTime($idCompeticao, $slotIndex, $paisTime);
+				$skipped[] = [
+					'id' => $clubId,
+					'nome' => $club['Nome'] ?? '',
+					'reasons' => $validation['errorsByClubId'][$clubId] ?? ['Time inválido para importação.']
+				];
+			}
+
+			$slotIndex++;
+		}
+
+		return [
+			'imported' => $importedCount,
+			'total' => $totalTeams,
+			'skipped' => $skipped,
+			'sqlite_error' => null
+		];
+	}
 }
 ?>

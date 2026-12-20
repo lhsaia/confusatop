@@ -324,3 +324,166 @@ label.custom-file-upload:hover {
     border-radius: 12px !important;
   }
 }
+
+/* Importação de Liga para Criação de Campeonato */
+.league-import-box {
+  background: rgba(248, 250, 252, 0.9);
+  border: 1px solid rgba(2, 132, 199, 0.2);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 20px;
+}
+
+.league-import-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.league-import-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.league-import-logo {
+  height: 44px;
+  width: 44px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.league-import-name {
+  display: block;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.05rem;
+  color: #0f172a;
+}
+
+.league-import-meta {
+  display: block;
+  font-size: 0.82rem;
+  color: #64748b;
+}
+
+.league-import-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: 'Outfit', sans-serif;
+}
+
+.league-import-badge.is-ready {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.league-import-badge.has-warnings {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.league-import-warning {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #92400e;
+  font-size: 0.85rem;
+}
+
+.league-import-warning ul {
+  margin: 8px 0;
+  padding-left: 18px;
+}
+
+.league-import-warning li {
+  margin-bottom: 4px;
+}
+
+.league-team-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+  max-height: 180px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.league-team-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.league-team-chip img {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
+.league-team-chip .chip-status-icon {
+  font-size: 1rem;
+  color: #10b981;
+}
+
+.league-team-chip.is-pending {
+  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(254, 243, 199, 0.45);
+}
+
+.league-team-chip.is-pending .chip-status-icon {
+  color: #d97706;
+}
+
+.league-format-section {
+  margin-top: 18px;
+  padding: 14px;
+  border-radius: 10px;
+  background: rgba(2, 132, 199, 0.04);
+  border: 1px dashed rgba(2, 132, 199, 0.28);
+}
+
+.league-back-link-wrapper {
+  margin-top: 20px;
+}
+
+.btn-voltar-liga {
+  display: inline-block;
+  padding: 10px 18px;
+  background: rgba(0, 0, 0, 0.03);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+  color: #475569;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.9rem;
+  width: auto !important;
+  max-width: fit-content;
+  flex-shrink: 0;
+  transition: background 0.2s ease;
+}
+
+.btn-voltar-liga:hover {
+  background: rgba(0, 0, 0, 0.06);
+  color: #0f172a;
+}

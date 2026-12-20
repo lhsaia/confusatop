@@ -11,6 +11,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/objetos/arbitros.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/clima.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/competicao_clube.php");
+include_once($_SERVER['DOCUMENT_ROOT']."/objetos/liga.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/config/sqliteDatabase.php");
 
 // get database connection
@@ -24,6 +25,7 @@ $competicao = new Competicao_clube($db);
 $arbitro_read = new TrioArbitragem($db);
 $estadio_read = new Estadio($db);
 $clima_read = new Clima($db);
+$liga_read = new Liga($db);
 
 if(!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] != true){
     header("Location: /index.php");
@@ -39,8 +41,51 @@ if($_SESSION['emTestes'] ?? false){
 $error_msg = '';
 $alert_html = '';
 
+$fromLigaId = 0;
+if (isset($_POST['from_liga']) && is_numeric($_POST['from_liga'])) {
+    $fromLigaId = intval($_POST['from_liga']);
+} elseif (isset($_GET['from_liga']) && is_numeric($_GET['from_liga'])) {
+    $fromLigaId = intval($_GET['from_liga']);
+}
+if ($fromLigaId < 0) {
+    $fromLigaId = 0;
+}
+
+$leagueInfo = null;
+$leagueTeams = [];
+$leagueModeValid = false;
+$league_load_error = '';
+$leagueValidation = ['valid' => [], 'invalid' => [], 'errorsByClubId' => []];
+
+if ($fromLigaId > 0) {
+    $leagueInfo = $liga_read->readInfo($fromLigaId);
+    $stLeagueTeams = $db->prepare("SELECT ID, Nome, Escudo, Pais FROM clube WHERE liga = ? ORDER BY Nome ASC");
+    $stLeagueTeams->execute([$fromLigaId]);
+    $leagueTeams = $stLeagueTeams->fetchAll(PDO::FETCH_ASSOC);
+
+    $idPaisLiga = intval($leagueInfo['idPais'] ?? 0);
+    if (!$leagueInfo || empty($leagueInfo['nome']) || $idPaisLiga <= 0) {
+        $league_load_error = "Liga não encontrada ou sem país vinculado.";
+    } else {
+        $stCheckPaisLiga = $db->prepare("SELECT federacao, dono FROM paises WHERE id = ? LIMIT 1");
+        $stCheckPaisLiga->execute([$idPaisLiga]);
+        $rPaisLiga = $stCheckPaisLiga->fetch(PDO::FETCH_ASSOC);
+        if (!$rPaisLiga || empty($rPaisLiga['federacao']) || intval($rPaisLiga['dono']) === 0 || !in_array(intval($rPaisLiga['federacao']), [1, 2, 3, 4], true)) {
+            $league_load_error = "Apenas ligas de países membros oficiais da CONFUSA podem gerar competições automaticamente.";
+        } elseif (count($leagueTeams) < 2 || count($leagueTeams) > 128) {
+            $league_load_error = "A liga precisa ter entre 2 e 128 times cadastrados para montar um campeonato (atual: " . count($leagueTeams) . ").";
+        } else {
+            $leagueModeValid = true;
+            $leagueValidation = $competicao->validarIntegridadeTimesPortal($leagueTeams);
+        }
+    }
+}
+
 if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['emTestes'] ?? false)){
     if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['criar'])){
+        if ($fromLigaId > 0 && !$leagueModeValid) {
+            $error_msg .= $league_load_error . "<br>";
+        }
         if(isset($_POST['nome']) && isset($_POST['ano']) ){
             $competicao->nome = $_POST['nome'];
             $competicao->ano = $_POST['ano'];
@@ -120,7 +165,17 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                 } else {
                     $error_msg .= "Arquivo de imagem do logo deve ser menor que 5MB.";
                 }
-            } 
+            } elseif ($fromLigaId > 0 && $leagueModeValid && !empty($leagueInfo['logo']) && $leagueInfo['logo'] !== '0.png') {
+                $srcLogo = $_SERVER['DOCUMENT_ROOT'] . "/images/ligas/" . basename((string)$leagueInfo['logo']);
+                if (file_exists($srcLogo)) {
+                    $ext = strtolower(pathinfo($srcLogo, PATHINFO_EXTENSION)) ?: 'webp';
+                    $destFileName = $_SESSION['user_id'] . "-liga" . $fromLigaId . "-" . mt_rand(1, 10000) . "." . $ext;
+                    $destLogo = $_SERVER['DOCUMENT_ROOT'] . "/images/competicoes/" . $destFileName;
+                    if (@copy($srcLogo, $destLogo)) {
+                        $competicao->logo = $destFileName;
+                    }
+                }
+            }
 
             if(isset($_FILES['trofeu']) && !empty($_FILES['trofeu']['tmp_name']) && (file_exists($_FILES['trofeu']['tmp_name']) || is_uploaded_file($_FILES['trofeu']['tmp_name']))){
                 $trofeuName = $_FILES['trofeu']['name'];
@@ -141,7 +196,17 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                 } else {
                     $error_msg .= "Arquivo de imagem do troféu deve ser menor que 5MB. ";
                 }
-            } 
+            } elseif ($fromLigaId > 0 && $leagueModeValid && !empty($leagueInfo['trofeu'])) {
+                $srcTrofeu = $_SERVER['DOCUMENT_ROOT'] . "/images/trofeus/" . basename((string)$leagueInfo['trofeu']);
+                if (file_exists($srcTrofeu)) {
+                    $ext = strtolower(pathinfo($srcTrofeu, PATHINFO_EXTENSION)) ?: 'webp';
+                    $destTrofeuName = $_SESSION['user_id'] . "-comp-liga" . $fromLigaId . "-" . mt_rand(1, 10000) . "." . $ext;
+                    $destTrofeu = $_SERVER['DOCUMENT_ROOT'] . "/images/trofeus/" . $destTrofeuName;
+                    if (@copy($srcTrofeu, $destTrofeu)) {
+                        $competicao->trofeu = $destTrofeuName;
+                    }
+                }
+            }
 
             if($error_msg == ''){
                 if($competicao->inserir(true)){
@@ -194,6 +259,94 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                         }
                     }
                     
+                    if ($fromLigaId > 0 && $leagueModeValid) {
+                        $formatoLiga = isset($_POST['formato_liga']) ? intval($_POST['formato_liga']) : 2;
+                        if (!in_array($formatoLiga, [0, 1, 2], true)) {
+                            $formatoLiga = 2;
+                        }
+                        $turnosLiga = isset($_POST['turnos_liga']) ? intval($_POST['turnos_liga']) : 2;
+                        if ($turnosLiga < 1) $turnosLiga = 1;
+                        if ($turnosLiga > 4) $turnosLiga = 4;
+
+                        $numTimesLiga = count($leagueTeams);
+                        $numGrupos = 4;
+                        $timesPorGrupo = 4;
+                        if ($formatoLiga === 0 && ($numGrupos * $timesPorGrupo > $numTimesLiga)) {
+                            if ($numTimesLiga >= 4) {
+                                $numGrupos = 2;
+                                $timesPorGrupo = max(2, (int)floor($numTimesLiga / 2));
+                            } else {
+                                $numGrupos = 1;
+                                $timesPorGrupo = $numTimesLiga;
+                            }
+                        }
+
+                        $competicao->alterarOpcoes(
+                            $_SESSION['user_id'],
+                            $numTimesLiga,
+                            '',
+                            0,
+                            0,
+                            0,
+                            0,
+                            $formatoLiga,
+                            0,
+                            0,
+                            0,
+                            2,
+                            0,
+                            '',
+                            '',
+                            0,
+                            $comp_id,
+                            1,
+                            'SG,GP,VI,CD',
+                            $numGrupos,
+                            $timesPorGrupo,
+                            1,
+                            $turnosLiga,
+                            null,
+                            0,
+                            '',
+                            1,
+                            '16:00',
+                            0,
+                            null,
+                            0,
+                            10,
+                            0,
+                            0,
+                            'semanas'
+                        );
+
+                        $importResult = $competicao->importarTimesLiga($comp_id, $leagueTeams, (int)$leagueInfo['idPais'], $sqlite);
+                        if (!empty($importResult['sqlite_error'])) {
+                            $_SESSION['comp_flash_notice'] = [
+                                'type' => 'warning',
+                                'title' => 'Competição criada, mas houve erro ao gravar os times no SQLite',
+                                'message' => 'Erro técnico ao gravar no banco da competição: ' . $importResult['sqlite_error'],
+                                'skipped' => []
+                            ];
+                        } elseif (empty($importResult['skipped'])) {
+                            $_SESSION['comp_flash_notice'] = [
+                                'type' => 'success',
+                                'title' => 'Campeonato montado a partir da liga!',
+                                'message' => $importResult['imported'] . ' de ' . $importResult['total'] . " times de '" . $leagueInfo['nome'] . "' foram importados automaticamente. Você já pode ajustar as configurações ou gerar a tabela de jogos.",
+                                'skipped' => []
+                            ];
+                        } else {
+                            $_SESSION['comp_flash_notice'] = [
+                                'type' => 'warning',
+                                'title' => 'Campeonato criado com pendências em alguns times',
+                                'message' => $importResult['imported'] . ' de ' . $importResult['total'] . ' times foram importados automaticamente. Os times abaixo ficaram aguardando ajuste:',
+                                'skipped' => $importResult['skipped']
+                            ];
+                        }
+
+                        header("Location: /competicoes/competitionstatus.php?id=" . $comp_id);
+                        exit();
+                    }
+
                     $_SESSION['success_message'] = "Competição inserida com sucesso!";
                     header("Location: /competicoes/index.php");
                     exit();
@@ -212,7 +365,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
 <!DOCTYPE HTML>
 
 <?php
-$page_title = "Criar Competição";
+$page_title = ($fromLigaId > 0 && $leagueModeValid) ? "Montar Campeonato da Liga" : "Criar Competição";
 $css_filename = "home_redesign";
 $css_login = 'login';
 $aux_css = 'home_redesign';
@@ -224,26 +377,99 @@ echo"<div>";
 
 if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
     echo $alert_html;
+
+    $formNome = isset($_POST['nome']) ? (string)$_POST['nome'] : ($leagueModeValid ? (string)$leagueInfo['nome'] : '');
+    $formAno = isset($_POST['ano']) ? (string)$_POST['ano'] : date("Y");
+    $formTipo = isset($_POST['tipo']) ? (string)$_POST['tipo'] : ($leagueModeValid ? '1' : '0');
+    $formPaisNacional = isset($_POST['pais_nacional']) ? intval($_POST['pais_nacional']) : ($leagueModeValid ? intval($leagueInfo['idPais']) : 0);
+    $formGenero = isset($_POST['genero']) ? intval($_POST['genero']) : ($leagueModeValid ? intval($leagueInfo['Sexo']) : 0);
+    $formFormatoLiga = isset($_POST['formato_liga']) ? intval($_POST['formato_liga']) : 2;
+    $formTurnosLiga = isset($_POST['turnos_liga']) ? intval($_POST['turnos_liga']) : 2;
+
+    $leagueLogoFile = ($leagueModeValid && !empty($leagueInfo['logo']) && $leagueInfo['logo'] !== '0.png') ? basename((string)$leagueInfo['logo']) : '';
+    $hasLeagueLogoPreview = ($leagueLogoFile !== '' && file_exists($_SERVER['DOCUMENT_ROOT'] . '/images/ligas/' . $leagueLogoFile));
+    $leagueTrofeuFile = ($leagueModeValid && !empty($leagueInfo['trofeu'])) ? basename((string)$leagueInfo['trofeu']) : '';
+    $hasLeagueTrofeuPreview = ($leagueTrofeuFile !== '' && file_exists($_SERVER['DOCUMENT_ROOT'] . '/images/trofeus/' . $leagueTrofeuFile));
 ?>
 
 <div class="bg"></div><div class="bg bg2"></div><div class="bg bg3"></div>
 
 <main class="propostas-container">
     <div class="propostas-card">
-        <h2 class="propostas-title">➕ Criar Competição</h2>
+        <h2 class="propostas-title"><?php echo ($fromLigaId > 0 && $leagueModeValid) ? '🏆 Montar Campeonato da Liga' : '➕ Criar Competição'; ?></h2>
+        <?php if($fromLigaId > 0 && !$leagueModeValid): ?>
+            <div class="league-import-warning" style="margin-bottom: 20px;">
+                <strong>Não foi possível carregar a liga selecionada:</strong>
+                <p style="margin: 6px 0 0 0;"><?php echo htmlspecialchars($league_load_error); ?></p>
+            </div>
+        <?php elseif($fromLigaId > 0 && $leagueModeValid): ?>
+            <?php
+            $totalLeagueTeams = count($leagueTeams);
+            $readyLeagueTeams = count($leagueValidation['valid']);
+            $hasPendingTeams = !empty($leagueValidation['invalid']);
+            ?>
+            <div class="league-import-box">
+                <div class="league-import-header">
+                    <div class="league-import-identity">
+                        <?php if($hasLeagueLogoPreview): ?>
+                            <img src="/images/ligas/<?php echo htmlspecialchars($leagueLogoFile); ?>" alt="Logo da Liga" class="league-import-logo">
+                        <?php endif; ?>
+                        <div>
+                            <strong class="league-import-name"><?php echo htmlspecialchars((string)$leagueInfo['nome']); ?></strong>
+                            <span class="league-import-meta"><?php echo htmlspecialchars((string)$leagueInfo['Pais']); ?> • Tier <?php echo htmlspecialchars((string)$leagueInfo['tier']); ?></span>
+                        </div>
+                    </div>
+                    <span class="league-import-badge <?php echo $hasPendingTeams ? 'has-warnings' : 'is-ready'; ?>">
+                        <?php echo $readyLeagueTeams; ?> / <?php echo $totalLeagueTeams; ?> times prontos
+                    </span>
+                </div>
+
+                <?php if($hasPendingTeams): ?>
+                    <div class="league-import-warning">
+                        <strong>Alguns times possuem pendências de elenco/escalação:</strong>
+                        <ul>
+                            <?php foreach($leagueValidation['invalid'] as $invItem): ?>
+                                <li>
+                                    <strong><?php echo htmlspecialchars((string)$invItem['club']['Nome']); ?>:</strong>
+                                    <?php echo htmlspecialchars(implode('; ', $invItem['reasons'])); ?>
+                                </li>
+                            <?php endforeach; ?>
+                        </ul>
+                        <small>Os times válidos serão importados automaticamente e os pendentes ficarão reservados como vagas em aberto.</small>
+                    </div>
+                <?php endif; ?>
+
+                <div class="league-team-chips">
+                    <?php foreach($leagueTeams as $lt):
+                        $ltId = intval($lt['ID']);
+                        $isPending = isset($leagueValidation['errorsByClubId'][$ltId]);
+                        $escudoFile = !empty($lt['Escudo']) ? basename((string)$lt['Escudo']) : '0.png';
+                    ?>
+                        <div class="league-team-chip <?php echo $isPending ? 'is-pending' : ''; ?>" title="<?php echo $isPending ? htmlspecialchars(implode('; ', $leagueValidation['errorsByClubId'][$ltId])) : 'Time pronto para importação'; ?>">
+                            <img src="/images/escudos/<?php echo htmlspecialchars($escudoFile); ?>" alt="" loading="lazy">
+                            <span><?php echo htmlspecialchars((string)$lt['Nome']); ?></span>
+                            <span class="material-symbols-outlined chip-status-icon"><?php echo $isPending ? 'warning' : 'check_circle'; ?></span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
         <div id='inscricao'>
             <form method="POST" enctype="multipart/form-data" action='<?php echo $_SERVER['PHP_SELF']; ?>'>
+                <?php if($fromLigaId > 0): ?>
+                    <input type="hidden" name="from_liga" value="<?php echo $fromLigaId; ?>">
+                <?php endif; ?>
 
                 <label for='nome'>Nome</label>
-                <input type='text' name='nome' id='nome' class='form-control' required />
+                <input type='text' name='nome' id='nome' class='form-control' value='<?php echo htmlspecialchars($formNome, ENT_QUOTES); ?>' required />
 
                 <label for='ano'>Ano</label>
-                <input type='number' id='ano' name='ano' value='<?php echo date("Y")?>' min='1900' max='2100' class='form-control' required />
+                <input type='number' id='ano' name='ano' value='<?php echo htmlspecialchars($formAno, ENT_QUOTES); ?>' min='1900' max='2100' class='form-control' required />
 
                 <label for='tipo'>Abrangência / Tipo</label>
                 <select class='form-control' id='tipo' name='tipo'>
-                    <option value='0' selected>Internacional</option>
-                    <option value='1'>Nacional</option>
+                    <option value='0' <?php echo ($formTipo === '0') ? 'selected' : ''; ?>>Internacional</option>
+                    <option value='1' <?php echo ($formTipo === '1') ? 'selected' : ''; ?>>Nacional</option>
                 </select>
 
                 <div id='bloco-federacao'>
@@ -277,10 +503,11 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
                 <div id='bloco-pais-nacional' style='display: none;'>
                     <label for='pais_nacional'>País da Competição</label>
                     <select class='form-control' id='pais_nacional' name='pais_nacional'>
-                        <option value='' disabled selected>Selecione o país...</option>
+                        <option value='' disabled <?php echo ($formPaisNacional <= 0) ? 'selected' : ''; ?>>Selecione o país...</option>
                         <?php
                             foreach($paisesArray as $pItem){
-                                echo "<option value='{$pItem['id']}'>{$pItem['nome']}</option>";
+                                $selectedPaisNac = ((int)$pItem['id'] === $formPaisNacional) ? 'selected' : '';
+                                echo "<option value='{$pItem['id']}' {$selectedPaisNac}>" . htmlspecialchars((string)$pItem['nome']) . "</option>";
                             }
                         ?>
                     </select>
@@ -290,35 +517,61 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
                 <label>Logo da Competição</label>
                 <label class='custom-file-upload' for='logo'>
                     <span class="material-symbols-outlined" style="font-size: 24px; color: #0284c7;">cloud_upload</span>
-                    <img id='logo-preview' style="display:none; max-height:40px; max-width:60px; object-fit:contain; border-radius:4px;">
-                    <span id='nomeLogo'>Clique para selecionar a Logo</span>
+                    <img id='logo-preview' <?php echo $hasLeagueLogoPreview ? 'src="/images/ligas/' . htmlspecialchars($leagueLogoFile) . '" data-default-src="/images/ligas/' . htmlspecialchars($leagueLogoFile) . '" style="max-height:40px; max-width:60px; object-fit:contain; border-radius:4px;"' : 'style="display:none; max-height:40px; max-width:60px; object-fit:contain; border-radius:4px;"'; ?>>
+                    <span id='nomeLogo'><?php echo $hasLeagueLogoPreview ? 'Usando logo da liga (clique para substituir)' : 'Clique para selecionar a Logo'; ?></span>
                 </label>
                 <input type="file" id='logo' class='form-control' name='logo' data-max-size="2048" multiple='false' accept='image/*' style="display: none !important;">
 
                 <label>Troféu da Competição (Opcional)</label>
                 <label class='custom-file-upload' for='trofeu'>
                     <span class="material-symbols-outlined" style="font-size: 24px; color: #f59e0b;">emoji_events</span>
-                    <img id='trofeu-preview' style="display:none; max-height:40px; max-width:60px; object-fit:contain; border-radius:4px;">
-                    <span id='nomeTrofeu'>Clique para selecionar o Troféu (opcional)</span>
+                    <img id='trofeu-preview' <?php echo $hasLeagueTrofeuPreview ? 'src="/images/trofeus/' . htmlspecialchars($leagueTrofeuFile) . '" data-default-src="/images/trofeus/' . htmlspecialchars($leagueTrofeuFile) . '" style="max-height:40px; max-width:60px; object-fit:contain; border-radius:4px;"' : 'style="display:none; max-height:40px; max-width:60px; object-fit:contain; border-radius:4px;"'; ?>>
+                    <span id='nomeTrofeu'><?php echo $hasLeagueTrofeuPreview ? 'Usando troféu da liga (clique para substituir)' : 'Clique para selecionar o Troféu (opcional)'; ?></span>
                 </label>
                 <input type="file" id='trofeu' class='form-control' name='trofeu' data-max-size="2048" multiple='false' accept='image/*' style="display: none !important;">
 
                 <label for='genero'>Masculina/Feminina</label>
-                <?php
-                    echo "<select class='form-control' id='genero' name='genero'>";
-                    echo "<option value='0'>Masculina</option>";
-                    echo "<option value='1'>Feminina</option>";
-                    echo "</select>";
-                ?>
+                <select class='form-control' id='genero' name='genero'>
+                    <option value='0' <?php echo ($formGenero === 0) ? 'selected' : ''; ?>>Masculina</option>
+                    <option value='1' <?php echo ($formGenero === 1) ? 'selected' : ''; ?>>Feminina</option>
+                </select>
+
+                <?php if($fromLigaId > 0 && $leagueModeValid): ?>
+                <div class="league-format-section">
+                    <label for='formato_liga' style="margin-top: 0 !important;">Formato Inicial da Competição</label>
+                    <select class='form-control' id='formato_liga' name='formato_liga'>
+                        <option value='2' <?php echo ($formFormatoLiga === 2) ? 'selected' : ''; ?>>Pontos Corridos</option>
+                        <option value='0' <?php echo ($formFormatoLiga === 0) ? 'selected' : ''; ?>>Misto (Grupos + Mata-mata)</option>
+                        <option value='1' <?php echo ($formFormatoLiga === 1) ? 'selected' : ''; ?>>Mata-mata</option>
+                    </select>
+
+                    <div id='bloco-turnos-liga' style="<?php echo ($formFormatoLiga === 2) ? '' : 'display: none;'; ?>">
+                        <label for='turnos_liga'>Número de Turnos</label>
+                        <select class='form-control' id='turnos_liga' name='turnos_liga'>
+                            <option value='1' <?php echo ($formTurnosLiga === 1) ? 'selected' : ''; ?>>1 Turno (Apenas Ida)</option>
+                            <option value='2' <?php echo ($formTurnosLiga === 2) ? 'selected' : ''; ?>>2 Turnos (Ida e Volta)</option>
+                            <option value='3' <?php echo ($formTurnosLiga === 3) ? 'selected' : ''; ?>>3 Turnos</option>
+                            <option value='4' <?php echo ($formTurnosLiga === 4) ? 'selected' : ''; ?>>4 Turnos</option>
+                        </select>
+                    </div>
+                    <small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: 8px;">Você poderá ajustar calendário, zonas da tabela, cartões, arbitragem e opções do Hexacolor depois em Configurações.</small>
+                </div>
+                <?php endif; ?>
 
                 <div class="form-actions">
                     <button type="submit" name="criar" id="salvar" class="btn">
-                        <span class="material-symbols-outlined">add_circle</span> Inserir Competição
+                        <span class="material-symbols-outlined"><?php echo ($fromLigaId > 0 && $leagueModeValid) ? 'emoji_events' : 'add_circle'; ?></span>
+                        <?php echo ($fromLigaId > 0 && $leagueModeValid) ? 'Montar Campeonato' : 'Inserir Competição'; ?>
                     </button>
                     <button type="reset" name="reset" class="btn">
                         <span class="material-symbols-outlined">restart_alt</span> Limpar
                     </button>
                 </div>
+                <?php if($fromLigaId > 0): ?>
+                    <div class="league-back-link-wrapper">
+                        <a href="/ligas/leaguestatus.php?league=<?php echo $fromLigaId; ?>" class="btn-voltar-liga">← Voltar para a Liga</a>
+                    </div>
+                <?php endif; ?>
             </form>
         </div>
     </div>
@@ -359,6 +612,19 @@ $(document).ready(function(){
 
     $('#tipo').on('change', atualizarCamposTipo);
     atualizarCamposTipo();
+
+    function atualizarCamposFormatoLiga() {
+        var fmt = $('#formato_liga').val();
+        if (fmt === '2') {
+            $('#bloco-turnos-liga').show();
+        } else {
+            $('#bloco-turnos-liga').hide();
+        }
+    }
+    if ($('#formato_liga').length) {
+        $('#formato_liga').on('change', atualizarCamposFormatoLiga);
+        atualizarCamposFormatoLiga();
+    }
     
     function readURL(input, target_div) {
        if (input.files && input.files[0]) {
@@ -384,10 +650,28 @@ $(document).ready(function(){
     });
 
     $('button[type="reset"]').on('click', function(){
-        $('#nomeLogo').text('Clique para selecionar a Logo');
-        $('#logo-preview').hide().attr('src', '');
-        $('#nomeTrofeu').text('Clique para selecionar o Troféu (opcional)');
-        $('#trofeu-preview').hide().attr('src', '');
+        var defaultLogo = $('#logo-preview').attr('data-default-src');
+        if (defaultLogo) {
+            $('#nomeLogo').text('Usando logo da liga (clique para substituir)');
+            $('#logo-preview').attr('src', defaultLogo).show();
+        } else {
+            $('#nomeLogo').text('Clique para selecionar a Logo');
+            $('#logo-preview').hide().attr('src', '');
+        }
+        var defaultTrofeu = $('#trofeu-preview').attr('data-default-src');
+        if (defaultTrofeu) {
+            $('#nomeTrofeu').text('Usando troféu da liga (clique para substituir)');
+            $('#trofeu-preview').attr('src', defaultTrofeu).show();
+        } else {
+            $('#nomeTrofeu').text('Clique para selecionar o Troféu (opcional)');
+            $('#trofeu-preview').hide().attr('src', '');
+        }
+        setTimeout(function() {
+            atualizarCamposTipo();
+            if ($('#formato_liga').length) {
+                atualizarCamposFormatoLiga();
+            }
+        }, 0);
     });
 	
 });

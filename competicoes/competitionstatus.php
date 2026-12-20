@@ -118,6 +118,35 @@ $percentual_times = ($total_times > 0) ? min(100, round(($times_inseridos / $tot
 ?>
 
 <main class="status-container">
+	<?php if (!empty($_SESSION['comp_flash_notice'])):
+		$notice = $_SESSION['comp_flash_notice'];
+		unset($_SESSION['comp_flash_notice']);
+		$noticeTypeClass = (isset($notice['type']) && $notice['type'] === 'success') ? 'is-success' : 'is-warning';
+		$noticeIcon = ($noticeTypeClass === 'is-success') ? 'check_circle' : 'warning';
+	?>
+		<div class="comp-flash-banner <?php echo $noticeTypeClass; ?>">
+			<span class="material-symbols-outlined comp-flash-icon"><?php echo $noticeIcon; ?></span>
+			<div class="comp-flash-content">
+				<?php if (!empty($notice['title'])): ?>
+					<strong class="comp-flash-title"><?php echo htmlspecialchars((string)$notice['title']); ?></strong>
+				<?php endif; ?>
+				<?php if (!empty($notice['message'])): ?>
+					<p class="comp-flash-message"><?php echo htmlspecialchars((string)$notice['message']); ?></p>
+				<?php endif; ?>
+				<?php if (!empty($notice['skipped']) && is_array($notice['skipped'])): ?>
+					<ul class="comp-flash-skipped-list">
+						<?php foreach ($notice['skipped'] as $sk): ?>
+							<li>
+								<strong><?php echo htmlspecialchars((string)($sk['nome'] ?? 'Time')); ?>:</strong>
+								<?php echo htmlspecialchars(implode('; ', (array)($sk['reasons'] ?? []))); ?>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+			</div>
+			<button type="button" class="comp-flash-close" onclick="this.closest('.comp-flash-banner').remove()" aria-label="Fechar aviso">&times;</button>
+		</div>
+	<?php endif; ?>
 	
 	<!-- Hero Banner -->
 	<section class="competition-hero">
