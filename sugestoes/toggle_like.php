@@ -1,7 +1,14 @@
 <?php  
 	require_once $_SERVER['DOCUMENT_ROOT'] . '/config/session.php';
-    $suggestion_id = $_POST['id'];
-	
+
+	$user_id = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+	$suggestion_id = isset($_POST['id']) ? (int)$_POST['id'] : 0;
+
+	if ($user_id <= 0 || $suggestion_id <= 0) {
+		echo json_encode(false);
+		exit;
+	}
+
     include_once($_SERVER['DOCUMENT_ROOT']."/config/database.php");
     include_once($_SERVER['DOCUMENT_ROOT']."/objetos/suggestion.php");
     
@@ -10,13 +17,7 @@
     
     $suggestion = new Suggestion($db);  
 
-	if(isset($_SESSION['user_id'])){	
-		$user_id = $_SESSION['user_id'];
-		$stmt = $suggestion->toggleVote($user_id, $suggestion_id);
-		$return_arr = $stmt;
-	} else{
-		$return_arr = false;
-	}
+	$return_arr = $suggestion->toggleVote($user_id, $suggestion_id);
 	
     // Encoding array in JSON format
     echo json_encode($return_arr);

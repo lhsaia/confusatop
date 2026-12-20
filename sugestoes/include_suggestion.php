@@ -1,10 +1,16 @@
 <?php  
 
 	require_once $_SERVER['DOCUMENT_ROOT'] . '/config/session.php';
-    $titulo = $_POST['title'];
-	$descricao = $_POST['description'];
-	$tipo = $_POST['type'];
-	$originador = $_SESSION['user_id'];
+
+	$originador = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+	$titulo = isset($_POST['title']) ? trim((string)$_POST['title']) : '';
+	$descricao = isset($_POST['description']) ? (string)$_POST['description'] : '';
+	$tipo = isset($_POST['type']) ? trim((string)$_POST['type']) : '';
+
+	if ($originador <= 0 || $titulo === '' || $tipo === '') {
+		echo json_encode(false);
+		exit;
+	}
 
     include_once($_SERVER['DOCUMENT_ROOT']."/config/database.php");
     include_once($_SERVER['DOCUMENT_ROOT']."/objetos/suggestion.php");
@@ -14,14 +20,9 @@
     
     $suggestion = new Suggestion($db);  
 
-	if($originador <> 0){
-    $stmt = $suggestion->insertSuggestion($titulo, $descricao, $tipo, $originador);
-	
-	$inserted_id = $db->lastInsertId();
-	
-	$stmt = $suggestion->toggleVote($originador, $inserted_id);
-	
-	$return_arr = $stmt;
+	if ($suggestion->insertSuggestion($titulo, $descricao, $tipo, $originador)) {
+		$inserted_id = $db->lastInsertId();
+		$return_arr = $suggestion->toggleVote($originador, $inserted_id);
 	} else {
 		$return_arr = false;
 	}
