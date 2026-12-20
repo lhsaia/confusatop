@@ -43,6 +43,10 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 	$competicao = new Competicao_clube($db);
 	
 	$options = $competicao->getOptions($idCompeticao);
+	require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/calendario_helper.php";
+	$datasRodadasCfg = normalizarDatasRodadas(isset($options['datas_rodadas']) ? $options['datas_rodadas'] : null);
+	$usaDatasPersonalizadas = ($datasRodadasCfg['modo'] === 'personalizado');
+	$qtdDatasDefinidas = count($datasRodadasCfg['rodadas']) + count($datasRodadasCfg['fases']);
 	$compInfo = $competicao->readInfo($idCompeticao);
 	$donoCompeticao = isset($compInfo['dono']) ? (int)$compInfo['dono'] : 0;
 	$tipoCompeticao = isset($options['tipocompeticao']) ? (int)$options['tipocompeticao'] : 0;
@@ -1503,6 +1507,16 @@ $(document).ready(function($){
             <p style="font-size:0.88rem; color:#64748b; margin-top:0; margin-bottom:16px; line-height:1.4;">
                 Escolha como deseja montar o calendário e os confrontos desta competição:
             </p>
+
+            <?php if ($usaDatasPersonalizadas): ?>
+            <div style="display:flex; align-items:flex-start; gap:10px; background:rgba(2, 132, 199, 0.08); border:1px solid rgba(2, 132, 199, 0.28); border-radius:10px; padding:10px 12px; margin-bottom:16px; font-size:0.82rem; color:#0369a1; line-height:1.4;">
+                <span class="material-symbols-outlined" style="font-size:1.25rem; flex-shrink:0; margin-top:1px;">edit_calendar</span>
+                <div>
+                    <strong>Datas personalizadas por rodada ativas</strong> (<?php echo $qtdDatasDefinidas; ?> data(s) configurada(s)). A tabela usará exatamente essas datas.
+                    <a href="opcoes.php?id=<?php echo intval($idCompeticao); ?>" style="color:#0284c7; font-weight:700; text-decoration:underline; margin-left:4px;">Ajustar em Opções</a>
+                </div>
+            </div>
+            <?php endif; ?>
 
             <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:20px;">
                 <label style="display:flex; align-items:flex-start; gap:10px; background:#f8fafc; padding:12px 14px; border-radius:10px; border:1px solid #e2e8f0; cursor:pointer;">

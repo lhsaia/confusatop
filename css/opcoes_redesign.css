@@ -669,3 +669,329 @@ html body .opcoes-secao select:not(.select2-multiple):focus {
   }
 }
 
+/* Calendário: Modo de Agendamento & Datas por Rodada */
+.calendario-modo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.calendario-modo-card {
+  position: relative;
+  display: block;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+  margin: 0 !important;
+}
+
+.calendario-modo-card input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.calendario-modo-card:hover {
+  background: #ffffff;
+  border-color: rgba(2, 132, 199, 0.45);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.08);
+}
+
+.calendario-modo-card.active {
+  background: rgba(2, 132, 199, 0.06);
+  border-color: #0284c7;
+  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.18);
+}
+
+.calendario-modo-card.active .material-symbols-outlined,
+.calendario-modo-card.active .radio-card-texts strong {
+  color: #0284c7;
+}
+
+.calendario-hint-custom {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(2, 132, 199, 0.25);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-top: 12px;
+  font-size: 0.82rem;
+  color: #0369a1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.secao-datas-rodadas {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed rgba(0, 0, 0, 0.12);
+}
+
+.datas-rodadas-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.datas-rodadas-contador {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(2, 132, 199, 0.1);
+  color: #0369a1;
+  border: 1px solid rgba(2, 132, 199, 0.25);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-family: 'Outfit', sans-serif;
+}
+
+.datas-rodadas-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn-calendario-acao {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: auto !important;
+  max-width: fit-content !important;
+  flex-shrink: 0 !important;
+  padding: 7px 12px !important;
+  border-radius: 8px !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  font-family: 'Outfit', sans-serif !important;
+  cursor: pointer !important;
+  border: 1px solid rgba(2, 132, 199, 0.3) !important;
+  background: rgba(2, 132, 199, 0.08) !important;
+  color: #0284c7 !important;
+  margin: 0 !important;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease !important;
+}
+
+.btn-calendario-acao:hover {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+  transform: translateY(-1px);
+}
+
+.btn-calendario-acao.btn-calendario-danger {
+  border-color: rgba(239, 68, 68, 0.28) !important;
+  background: rgba(239, 68, 68, 0.08) !important;
+  color: #dc2626 !important;
+}
+
+.btn-calendario-acao.btn-calendario-danger:hover {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+.btn-calendario-acao.btn-calendario-apply {
+  border-color: rgba(16, 185, 129, 0.35) !important;
+  background: rgba(16, 185, 129, 0.1) !important;
+  color: #059669 !important;
+}
+
+.btn-calendario-acao.btn-calendario-apply:hover {
+  background: #059669 !important;
+  color: #ffffff !important;
+}
+
+.datas-rodadas-reaplicar-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: rgba(16, 185, 129, 0.07);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.datas-rodadas-reaplicar-info {
+  font-size: 0.8rem;
+  color: #065f46;
+  line-height: 1.4;
+}
+
+.datas-rodadas-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 4px;
+}
+
+.data-rodada-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: rgba(248, 250, 252, 0.9);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  padding: 9px 12px;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.data-rodada-row.has-warning {
+  border-color: rgba(245, 158, 11, 0.6);
+  background: rgba(254, 243, 199, 0.4);
+}
+
+.data-rodada-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 170px;
+}
+
+.data-rodada-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: #475569;
+  font-family: 'Outfit', sans-serif;
+}
+
+.data-rodada-badge.badge-fase {
+  background: rgba(2, 132, 199, 0.12);
+  color: #0369a1;
+}
+
+.data-rodada-label {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #0f172a;
+  font-family: 'Outfit', sans-serif;
+}
+
+.data-rodada-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.data-rodada-controls input[type="date"] {
+  width: auto !important;
+  min-width: 150px;
+  margin: 0 !important;
+  padding: 6px 10px !important;
+  font-size: 0.88rem !important;
+  border-radius: 8px !important;
+}
+
+.data-rodada-dia-semana {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.06);
+  color: #475569;
+  font-size: 0.76rem;
+  font-weight: 700;
+  font-family: 'Outfit', sans-serif;
+}
+
+.data-rodada-alerta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.15);
+  padding: 3px 8px;
+  border-radius: 6px;
+}
+
+.btn-propagar-rodada {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px !important;
+  flex-shrink: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  border-radius: 8px !important;
+  border: 1px solid rgba(2, 132, 199, 0.25) !important;
+  background: rgba(2, 132, 199, 0.08) !important;
+  color: #0284c7 !important;
+  cursor: pointer !important;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease !important;
+}
+
+.btn-propagar-rodada:hover {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+.btn-propagar-rodada.has-delta {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35);
+}
+
+@media (max-width: 768px) {
+  .datas-rodadas-toolbar {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+  }
+
+  .datas-rodadas-toolbar-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .data-rodada-row {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .data-rodada-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .btn-calendario-acao {
+    width: auto !important;
+    max-width: fit-content !important;
+  }
+
+  .btn-propagar-rodada {
+    width: 32px !important;
+    height: 32px !important;
+  }
+}
+
+
+

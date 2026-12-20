@@ -100,13 +100,26 @@ class Competicao_clube{
                         'tipo_times' => "INTEGER DEFAULT 0",
                         'campeonato_ranking' => "INTEGER DEFAULT 10",
                         'capacidade_minima_estadio' => "INTEGER DEFAULT 0",
-                        'capacidade_minima_final' => "INTEGER DEFAULT 0"
+                        'capacidade_minima_final' => "INTEGER DEFAULT 0",
+                        'datas_rodadas' => "TEXT NULL"
                     ];
                     foreach ($columnsToAdd as $col => $def) {
                         if (!isset($cols[$col])) {
                             $this->conn->exec("ALTER TABLE competicao_opcoes ADD COLUMN {$col} {$def}");
                         }
                     }
+                }
+
+                // Garantir coluna rodada_chave em jogos_clube no SQLite se a tabela existir
+                $colsJc = [];
+                $resJcSqlite = $this->conn->query("PRAGMA table_info(jogos_clube)");
+                if ($resJcSqlite) {
+                    while ($row = $resJcSqlite->fetch(PDO::FETCH_ASSOC)) {
+                        $colsJc[strtolower($row['name'])] = true;
+                    }
+                }
+                if (!empty($colsJc) && !isset($colsJc['rodada_chave'])) {
+                    $this->conn->exec("ALTER TABLE jogos_clube ADD COLUMN rodada_chave TEXT NULL");
                 }
             } else {
                 $this->conn->exec("
@@ -142,7 +155,8 @@ class Competicao_clube{
                     'tipo_times' => "TINYINT(1) DEFAULT 0",
                     'campeonato_ranking' => "INT DEFAULT 10",
                     'capacidade_minima_estadio' => "INT DEFAULT 0",
-                    'capacidade_minima_final' => "INT DEFAULT 0"
+                    'capacidade_minima_final' => "INT DEFAULT 0",
+                    'datas_rodadas' => "TEXT NULL"
                 ];
 
                 foreach ($columnsToAdd as $col => $def) {
@@ -152,10 +166,14 @@ class Competicao_clube{
                     }
                 }
 
-                // Garantir coluna tipo_times em jogos_clube no MySQL
+                // Garantir coluna tipo_times e rodada_chave em jogos_clube no MySQL
                 $resJc = $this->conn->query("SHOW COLUMNS FROM jogos_clube LIKE 'tipo_times'");
                 if ($resJc && $resJc->rowCount() == 0) {
                     $this->conn->exec("ALTER TABLE jogos_clube ADD COLUMN tipo_times TINYINT(1) DEFAULT 0");
+                }
+                $resJcRc = $this->conn->query("SHOW COLUMNS FROM jogos_clube LIKE 'rodada_chave'");
+                if ($resJcRc && $resJcRc->rowCount() == 0) {
+                    $this->conn->exec("ALTER TABLE jogos_clube ADD COLUMN rodada_chave VARCHAR(32) NULL");
                 }
 
                 // 3. Garantir tabela competicoes_agrupadas (Visões agregadas salvas)
@@ -479,7 +497,7 @@ class Competicao_clube{
 
 		$id = htmlspecialchars(strip_tags($id));
 		$query = "SELECT
-                numero_times, limite_fichas, subir_live, sorteio, golfora, finalunica, tipocompeticao, criteriodesempate, criteriodesempatefinal, suspensao, zeraramarelos, expulso_dois_amarelos, alteracoeselenco, inicioalteracoes, fimalteracoes, jogadoresadicionais, estadios_times, desempate_grupos, num_grupos, times_por_grupo, tipo_preliminar, turnos_pontos_corridos, data_inicial, max_jogos_dia, dias_semana, intervalo_rodadas, intervalo_unidade, horarios_jogos, zonas_tabela, tipo_times, campeonato_ranking, capacidade_minima_estadio, capacidade_minima_final  
+                numero_times, limite_fichas, subir_live, sorteio, golfora, finalunica, tipocompeticao, criteriodesempate, criteriodesempatefinal, suspensao, zeraramarelos, expulso_dois_amarelos, alteracoeselenco, inicioalteracoes, fimalteracoes, jogadoresadicionais, estadios_times, desempate_grupos, num_grupos, times_por_grupo, tipo_preliminar, turnos_pontos_corridos, data_inicial, max_jogos_dia, dias_semana, intervalo_rodadas, intervalo_unidade, horarios_jogos, zonas_tabela, tipo_times, campeonato_ranking, capacidade_minima_estadio, capacidade_minima_final, datas_rodadas  
             FROM
                 competicao_opcoes 
             WHERE
@@ -492,7 +510,7 @@ class Competicao_clube{
 		return $options;
     }
 	
-	function alterarOpcoes($idUsuario, $numero_times, $data_limite, $subir_live, $sorteio, $gol_fora, $final_unica, $tipo_competicao, $criterio_desempate, $criterio_desempate_final, $criterio_suspensao, $zerar_amarelos, $permitir_alteracoes, $inicio_alteracoes, $fim_alteracoes, $numero_alteracoes, $id_competicao, $estadios_times = 1, $desempate_grupos = 'SG,GP,VI,CD', $num_grupos = 4, $times_por_grupo = 4, $tipo_preliminar = 1, $turnos_pontos_corridos = 2, $data_inicial = null, $max_jogos_dia = 0, $dias_semana = '', $intervalo_rodadas = 1, $horarios_jogos = '16:00', $expulso_dois_amarelos = 0, $zonas_tabela = null, $tipo_times = 0, $campeonato_ranking = 10, $capacidade_minima_estadio = 0, $capacidade_minima_final = 0, $intervalo_unidade = 'semanas'){
+	function alterarOpcoes($idUsuario, $numero_times, $data_limite, $subir_live, $sorteio, $gol_fora, $final_unica, $tipo_competicao, $criterio_desempate, $criterio_desempate_final, $criterio_suspensao, $zerar_amarelos, $permitir_alteracoes, $inicio_alteracoes, $fim_alteracoes, $numero_alteracoes, $id_competicao, $estadios_times = 1, $desempate_grupos = 'SG,GP,VI,CD', $num_grupos = 4, $times_por_grupo = 4, $tipo_preliminar = 1, $turnos_pontos_corridos = 2, $data_inicial = null, $max_jogos_dia = 0, $dias_semana = '', $intervalo_rodadas = 1, $horarios_jogos = '16:00', $expulso_dois_amarelos = 0, $zonas_tabela = null, $tipo_times = 0, $campeonato_ranking = 10, $capacidade_minima_estadio = 0, $capacidade_minima_final = 0, $intervalo_unidade = 'semanas', $datas_rodadas = null){
 	
 			$idUsuario = htmlspecialchars(strip_tags($idUsuario));
 			$numero_times = htmlspecialchars(strip_tags($numero_times));
@@ -534,6 +552,12 @@ class Competicao_clube{
 			$campeonato_ranking = intval($campeonato_ranking) > 0 ? intval($campeonato_ranking) : 10;
 			$capacidade_minima_estadio = max(0, intval($capacidade_minima_estadio));
 			$capacidade_minima_final = max(0, intval($capacidade_minima_final));
+			if (!empty($datas_rodadas)) {
+				require_once $_SERVER['DOCUMENT_ROOT'] . '/competicoes/calendario_helper.php';
+				$datas_rodadas = json_encode(normalizarDatasRodadas($datas_rodadas));
+			} else {
+				$datas_rodadas = null;
+			}
 
 			if($numero_alteracoes == "") $numero_alteracoes = 0;
 			if($inicio_alteracoes == "") $inicio_alteracoes = null;
@@ -543,7 +567,7 @@ class Competicao_clube{
 			
 			$query = "UPDATE competicao_opcoes 
             SET
-                 numero_times =:numero_times, limite_fichas=:limite_fichas, subir_live=:subir_live, sorteio=:sorteio, golfora=:golfora, finalunica=:finalunica, tipocompeticao=:tipocompeticao, criteriodesempate=:criteriodesempate, criteriodesempatefinal=:criteriodesempatefinal, suspensao=:suspensao, zeraramarelos=:zeraramarelos, expulso_dois_amarelos=:expulso_dois_amarelos, alteracoeselenco=:alteracoeselenco, inicioalteracoes=:inicioalteracoes, fimalteracoes=:fimalteracoes, jogadoresadicionais=:numeroalteracoes, estadios_times=:estadios_times, desempate_grupos=:desempate_grupos, num_grupos=:num_grupos, times_por_grupo=:times_por_grupo, tipo_preliminar=:tipo_preliminar, turnos_pontos_corridos=:turnos_pontos_corridos, data_inicial=:data_inicial, max_jogos_dia=:max_jogos_dia, dias_semana=:dias_semana, intervalo_rodadas=:intervalo_rodadas, intervalo_unidade=:intervalo_unidade, horarios_jogos=:horarios_jogos, zonas_tabela=:zonas_tabela, tipo_times=:tipo_times, campeonato_ranking=:campeonato_ranking, capacidade_minima_estadio=:capacidade_minima_estadio, capacidade_minima_final=:capacidade_minima_final   
+                 numero_times =:numero_times, limite_fichas=:limite_fichas, subir_live=:subir_live, sorteio=:sorteio, golfora=:golfora, finalunica=:finalunica, tipocompeticao=:tipocompeticao, criteriodesempate=:criteriodesempate, criteriodesempatefinal=:criteriodesempatefinal, suspensao=:suspensao, zeraramarelos=:zeraramarelos, expulso_dois_amarelos=:expulso_dois_amarelos, alteracoeselenco=:alteracoeselenco, inicioalteracoes=:inicioalteracoes, fimalteracoes=:fimalteracoes, jogadoresadicionais=:numeroalteracoes, estadios_times=:estadios_times, desempate_grupos=:desempate_grupos, num_grupos=:num_grupos, times_por_grupo=:times_por_grupo, tipo_preliminar=:tipo_preliminar, turnos_pontos_corridos=:turnos_pontos_corridos, data_inicial=:data_inicial, max_jogos_dia=:max_jogos_dia, dias_semana=:dias_semana, intervalo_rodadas=:intervalo_rodadas, intervalo_unidade=:intervalo_unidade, horarios_jogos=:horarios_jogos, zonas_tabela=:zonas_tabela, tipo_times=:tipo_times, campeonato_ranking=:campeonato_ranking, capacidade_minima_estadio=:capacidade_minima_estadio, capacidade_minima_final=:capacidade_minima_final, datas_rodadas=:datas_rodadas   
              WHERE
                 id_competicao = :idComp";
 
@@ -582,6 +606,7 @@ class Competicao_clube{
 		$stmt->bindParam(":campeonato_ranking", $campeonato_ranking);
 		$stmt->bindParam(":capacidade_minima_estadio", $capacidade_minima_estadio);
 		$stmt->bindParam(":capacidade_minima_final", $capacidade_minima_final);
+		$stmt->bindParam(":datas_rodadas", $datas_rodadas);
 		
 		if($stmt->execute()){
 			try {
@@ -741,7 +766,7 @@ class Competicao_clube{
 		
 	}
 	
-	function inserirJogo($id_competicao,$timeA,$timeB,$fase,$arbitro,$estadio, $datetime, $neutro, $grupo = null, $dono = null, $nomeA = null, $nomeB = null, $subir_live = null){
+	function inserirJogo($id_competicao,$timeA,$timeB,$fase,$arbitro,$estadio, $datetime, $neutro, $grupo = null, $dono = null, $nomeA = null, $nomeB = null, $subir_live = null, $rodada_chave = null){
 		
 		$id_competicao = htmlspecialchars(strip_tags($id_competicao));
 		$fase = htmlspecialchars(strip_tags($fase));
@@ -765,9 +790,10 @@ class Competicao_clube{
 
 		$timeA_nome = $nomeA ? htmlspecialchars(strip_tags($nomeA)) : (!is_numeric($timeA) && !empty($timeA) ? htmlspecialchars(strip_tags($timeA)) : null);
 		$timeB_nome = $nomeB ? htmlspecialchars(strip_tags($nomeB)) : (!is_numeric($timeB) && !empty($timeB) ? htmlspecialchars(strip_tags($timeB)) : null);
+		$rodada_chave = !empty($rodada_chave) ? substr(htmlspecialchars(strip_tags($rodada_chave)), 0, 32) : null;
 		
-		$query = "INSERT INTO jogos_clube (timeA_id, timeA_nome, timeB_id, timeB_nome, data, competicao_id, estadio_id, neutro, arbitro_id, fase, grupo, competicao_tipo, simulador_interno, status, subir_live, dono, tipo_times) 
-		          VALUES (:timeA, :nomeA, :timeB, :nomeB, :data, :competicao, :estadio, :neutro, :arbitro, :fase, :grupo, 1, 1, 0, COALESCE(:subir_live, (SELECT subir_live FROM competicao_opcoes WHERE id_competicao = :id_comp_opt LIMIT 1), 0), COALESCE(:dono, (SELECT dono FROM " . $this->table_name . " WHERE id = :competicao_dono LIMIT 1), 0), COALESCE((SELECT tipo_times FROM competicao_opcoes WHERE id_competicao = :id_comp_opt2 LIMIT 1), 0))";
+		$query = "INSERT INTO jogos_clube (timeA_id, timeA_nome, timeB_id, timeB_nome, data, competicao_id, estadio_id, neutro, arbitro_id, fase, grupo, competicao_tipo, simulador_interno, status, subir_live, dono, tipo_times, rodada_chave) 
+		          VALUES (:timeA, :nomeA, :timeB, :nomeB, :data, :competicao, :estadio, :neutro, :arbitro, :fase, :grupo, 1, 1, 0, COALESCE(:subir_live, (SELECT subir_live FROM competicao_opcoes WHERE id_competicao = :id_comp_opt LIMIT 1), 0), COALESCE(:dono, (SELECT dono FROM " . $this->table_name . " WHERE id = :competicao_dono LIMIT 1), 0), COALESCE((SELECT tipo_times FROM competicao_opcoes WHERE id_competicao = :id_comp_opt2 LIMIT 1), 0), :rodada_chave)";
         $stmt = $this->conn->prepare( $query );
 
         $stmt->bindParam(":timeA", $timeA_id);
@@ -790,6 +816,11 @@ class Competicao_clube{
 			$stmt->bindValue(":subir_live", null, PDO::PARAM_NULL);
 		}
 		$stmt->bindValue(":dono", $dono, $dono === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+		if ($rodada_chave !== null) {
+			$stmt->bindValue(":rodada_chave", $rodada_chave, PDO::PARAM_STR);
+		} else {
+			$stmt->bindValue(":rodada_chave", null, PDO::PARAM_NULL);
+		}
 
         if($stmt->execute()){
             return true;
@@ -2517,6 +2548,21 @@ class Competicao_clube{
 		}
 		$baseDate = date('Y-m-d 16:00:00', $baseTimestamp);
 
+		require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/calendario_helper.php";
+		$schedulerProx = new CompetitionMatchScheduler($optComp);
+		$chaveIda = $proximaFase . '_ida';
+		$chaveVolta = $proximaFase . '_volta';
+		$usarDataCustomIda = $schedulerProx->isCustomMode() && $schedulerProx->hasCustomDate('fase', $chaveIda);
+		$usarDataCustomVolta = $schedulerProx->isCustomMode() && $schedulerProx->hasCustomDate('fase', $chaveVolta);
+
+		if ($usarDataCustomIda) {
+			$schedulerProx->startRound('fase', $chaveIda, false);
+			$customIdaStr = $schedulerProx->getCustomDate('fase', $chaveIda);
+			if ($customIdaStr !== null) {
+				$baseDate = $customIdaStr . ' 16:00:00';
+			}
+		}
+
 		$usedStadiumsInPhase = [];
 
 		// 8. Inserir os jogos da próxima fase no MariaDB (Ida)
@@ -2526,7 +2572,9 @@ class Competicao_clube{
 			$tB_id = $conf['timeB']['id'];
 			$tB_nome = $conf['timeB']['nome'];
 
-			$dateMatch = date("Y-m-d 16:00:00", strtotime($baseDate . " +" . floor($idxConf / 2) . " days"));
+			$dateMatch = $usarDataCustomIda
+				? $schedulerProx->getNextMatchDateTime()
+				: date("Y-m-d 16:00:00", strtotime($baseDate . " +" . floor($idxConf / 2) . " days"));
 			$arbId = count($arbitros) > 0 ? (int)$arbitros[array_rand($arbitros)]['ID'] : 0;
 
 			if ($proximaTemVolta && $estadiosTimes == 1) {
@@ -2539,12 +2587,15 @@ class Competicao_clube{
 			}
 
 			$chaveProxNum = (string)($idxConf + 1);
-			$this->inserirJogo($idCompeticao, $tA_id, $tB_id, $proximaFase, $arbId, $estId, $dateMatch, $neutro, $chaveProxNum, null, $tA_nome, $tB_nome);
+			$this->inserirJogo($idCompeticao, $tA_id, $tB_id, $proximaFase, $arbId, $estId, $dateMatch, $neutro, $chaveProxNum, null, $tA_nome, $tB_nome, null, 'fase_' . $chaveIda);
 		}
 
-		// Se for ida e volta, inserir jogos de VOLTA respeitando o intervalo configurado
+		// Se for ida e volta, inserir jogos de VOLTA respeitando o intervalo configurado ou data personalizada
 		if ($proximaTemVolta) {
 			$baseDateVolta = date("Y-m-d 16:00:00", strtotime($baseDate . " +" . $intervaloDias . " days"));
+			if ($usarDataCustomVolta) {
+				$schedulerProx->startRound('fase', $chaveVolta, false);
+			}
 			$usedStadiumsInVolta = [];
 			foreach ($confrontosProximaFase as $idxConf => $conf) {
 				$tA_id = $conf['timeA']['id'];
@@ -2552,7 +2603,9 @@ class Competicao_clube{
 				$tB_id = $conf['timeB']['id'];
 				$tB_nome = $conf['timeB']['nome'];
 
-				$dateMatchVolta = date("Y-m-d 16:00:00", strtotime($baseDateVolta . " +" . floor($idxConf / 2) . " days"));
+				$dateMatchVolta = $usarDataCustomVolta
+					? $schedulerProx->getNextMatchDateTime()
+					: date("Y-m-d 16:00:00", strtotime($baseDateVolta . " +" . floor($idxConf / 2) . " days"));
 				$arbId = count($arbitros) > 0 ? (int)$arbitros[array_rand($arbitros)]['ID'] : 0;
 
 				if ($estadiosTimes == 1) {
@@ -2565,7 +2618,7 @@ class Competicao_clube{
 				}
 
 				$chaveProxNum = (string)($idxConf + 1);
-				$this->inserirJogo($idCompeticao, $tB_id, $tA_id, $proximaFase, $arbId, $estIdVolta, $dateMatchVolta, $neutroVolta, $chaveProxNum, null, $tB_nome, $tA_nome);
+				$this->inserirJogo($idCompeticao, $tB_id, $tA_id, $proximaFase, $arbId, $estIdVolta, $dateMatchVolta, $neutroVolta, $chaveProxNum, null, $tB_nome, $tA_nome, null, 'fase_' . $chaveVolta);
 			}
 		}
 

@@ -113,18 +113,29 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                 $competicao->sede = isset($_POST['sede']) ? intval($_POST['sede']) : 0;
             }
             
-            if($competicao->federacao != 0){
-                $nivelCompeticao = 1;
-            } else {
-                $nivelCompeticao = 1; // CONFUSA inclui todos os arbitros
-            }
-            
-            $stmt = $arbitro_read->read($nivelCompeticao, $competicao->federacao);
             $listaArbitros = array();
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)){
-                extract($row);
-                $addArray = array($id, $nomeArbitro, $nomeAuxiliarUm, $nomeAuxiliarDois, $estilo, $siglaPais);
-                $listaArbitros[] = $addArray;
+            if ($tipo_comp == 1) {
+                if ($competicao->sede > 0) {
+                    $stmt = $arbitro_read->read(0, 0, $competicao->sede);
+                    while ($row = $stmt->fetch(PDO::FETCH_ASSOC)){
+                        extract($row);
+                        $addArray = array($id, $nomeArbitro, $nomeAuxiliarUm, $nomeAuxiliarDois, $estilo, $siglaPais);
+                        $listaArbitros[] = $addArray;
+                    }
+                }
+            } else {
+                if($competicao->federacao != 0){
+                    $nivelCompeticao = 1;
+                } else {
+                    $nivelCompeticao = 1; // CONFUSA inclui todos os arbitros
+                }
+                
+                $stmt = $arbitro_read->read($nivelCompeticao, $competicao->federacao);
+                while ($row = $stmt->fetch(PDO::FETCH_ASSOC)){
+                    extract($row);
+                    $addArray = array($id, $nomeArbitro, $nomeAuxiliarUm, $nomeAuxiliarDois, $estilo, $siglaPais);
+                    $listaArbitros[] = $addArray;
+                }
             }
             
             if($competicao->sede != 0){

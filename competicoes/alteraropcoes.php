@@ -47,19 +47,29 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST'){
     $campeonato_ranking = isset($_POST['campeonato_ranking']) ? intval($_POST['campeonato_ranking']) : 10;
     $capacidade_minima_estadio = isset($_POST['capacidade_minima_estadio']) ? max(0, intval($_POST['capacidade_minima_estadio'])) : 0;
     $capacidade_minima_final = isset($_POST['capacidade_minima_final']) ? max(0, intval($_POST['capacidade_minima_final'])) : 0;
+    $datas_rodadas = isset($_POST['datas_rodadas']) ? $_POST['datas_rodadas'] : null;
 
-    $arbitroIds = isset($_POST['arbitros']) ? array_map('intval', $_POST['arbitros']) : [];
-    $arbitroPais = isset($_POST['arbitros_pais']) ? intval($_POST['arbitros_pais']) : 0;
-    $arbitroFed = isset($_POST['arbitros_federacao']) ? $_POST['arbitros_federacao'] : '';
+    $arbitroIds = (isset($_POST['arbitros']) && is_array($_POST['arbitros']))
+        ? array_values(array_filter(array_map('intval', $_POST['arbitros']), function($id) { return $id > 0; }))
+        : [];
+    $arbitroPais = isset($_POST['arbitros_pais']) ? max(0, intval($_POST['arbitros_pais'])) : 0;
+    $arbitroFedRaw = isset($_POST['arbitros_federacao']) ? trim((string)$_POST['arbitros_federacao']) : '';
+    if (strtoupper($arbitroFedRaw) === 'CONFUSA' || strtolower($arbitroFedRaw) === 'all') {
+        $arbitroFed = strtoupper($arbitroFedRaw);
+    } elseif (ctype_digit($arbitroFedRaw) && intval($arbitroFedRaw) > 0) {
+        $arbitroFed = (string)intval($arbitroFedRaw);
+    } else {
+        $arbitroFed = '';
+    }
 
-    if (empty($arbitroIds) && $arbitroPais <= 0 && (empty($arbitroFed) || $arbitroFed === "0")) {
+    if (empty($arbitroIds) && $arbitroPais <= 0 && $arbitroFed === '') {
         die(json_encode([
             'success' => false,
             'error' => 'É obrigatório selecionar ao menos um árbitro para a competição.'
         ]));
     }
 	
-	if($competicao->alterarOpcoes($idUsuario, $_POST['numero_times'], $_POST['data_limite'], $_POST['subir_live'], $_POST['sorteio'], $_POST['gol_fora'], $_POST['final_unica'], $_POST['tipo_competicao'], $_POST['criterio_desempate'], $_POST['criterio_desempate_final'], $_POST['criterio_suspensao'], $_POST['zerar_amarelos'], $_POST['permitir_alteracoes'], $_POST['inicio_alteracoes'], $_POST['fim_alteracoes'], $_POST['numero_alteracoes'], $idCompeticao, $estadios_times, $desempate_grupos, $num_grupos, $times_por_grupo, $tipo_preliminar, $turnos_pontos_corridos, $data_inicial, $max_jogos_dia, $dias_semana, $intervalo_rodadas, $horarios_jogos, $expulso_dois_amarelos, $zonas_tabela, $tipo_times, $campeonato_ranking, $capacidade_minima_estadio, $capacidade_minima_final, $intervalo_unidade)){
+	if($competicao->alterarOpcoes($idUsuario, $_POST['numero_times'], $_POST['data_limite'], $_POST['subir_live'], $_POST['sorteio'], $_POST['gol_fora'], $_POST['final_unica'], $_POST['tipo_competicao'], $_POST['criterio_desempate'], $_POST['criterio_desempate_final'], $_POST['criterio_suspensao'], $_POST['zerar_amarelos'], $_POST['permitir_alteracoes'], $_POST['inicio_alteracoes'], $_POST['fim_alteracoes'], $_POST['numero_alteracoes'], $idCompeticao, $estadios_times, $desempate_grupos, $num_grupos, $times_por_grupo, $tipo_preliminar, $turnos_pontos_corridos, $data_inicial, $max_jogos_dia, $dias_semana, $intervalo_rodadas, $horarios_jogos, $expulso_dois_amarelos, $zonas_tabela, $tipo_times, $campeonato_ranking, $capacidade_minima_estadio, $capacidade_minima_final, $intervalo_unidade, $datas_rodadas)){
 		$is_success = true;
 	} else {
 		$is_success = false;
@@ -80,10 +90,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST'){
                 // --- 1. Sincronizar Árbitros ---
                 $sdb->exec("DELETE FROM trioarbitragem");
 
-                $arbitroIds = isset($_POST['arbitros']) ? array_map('intval', $_POST['arbitros']) : [];
-                $arbitroPais = isset($_POST['arbitros_pais']) ? intval($_POST['arbitros_pais']) : 0;
-                $arbitroFed = isset($_POST['arbitros_federacao']) ? $_POST['arbitros_federacao'] : '';
-
                 $arbitrosQuery = "SELECT id, nomeArbitro, nomeAuxiliarUm, nomeAuxiliarDois, estilo FROM arbitros WHERE 0";
                 if (!empty($arbitroIds)) {
                     $arbitrosQuery .= " OR id IN (" . implode(',', $arbitroIds) . ")";
@@ -91,11 +97,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST'){
                 if ($arbitroPais > 0) {
                     $arbitrosQuery .= " OR pais = " . $arbitroPais;
                 }
-                if (!empty($arbitroFed) && $arbitroFed !== "0") {
-                    if (strtoupper($arbitroFed) === 'CONFUSA' || strtolower($arbitroFed) === 'all') {
+                if ($arbitroFed !== '') {
+                    if ($arbitroFed === 'CONFUSA' || $arbitroFed === 'ALL') {
                         $arbitrosQuery .= " OR 1=1";
                     } else {
-                        $arbitrosQuery .= " OR pais IN (SELECT id FROM paises WHERE federacao = " . $db->quote($arbitroFed) . ")";
+                        $arbitrosQuery .= " OR pais IN (SELECT id FROM paises WHERE federacao = " . intval($arbitroFed) . ")";
                     }
                 }
 

@@ -16,6 +16,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/config/sqliteDatabase.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/competicao_clube.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/arbitros.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
+require_once($_SERVER['DOCUMENT_ROOT']."/competicoes/calendario_helper.php");
 
 $database = new Database();
 $db = $database->getConnection();
@@ -71,10 +72,10 @@ try {
 // MODO APERTURA / CLAUSURA: ESPELHAMENTO COM INVERSÃO DE MANDOS
 // -------------------------------------------------------------
 if ($espelharCompeticaoId > 0) {
-    $stmtOrigem = $db->prepare("SELECT timeA_id, timeA_nome, timeB_id, timeB_nome, fase, grupo, neutro 
+    $stmtOrigem = $db->prepare("SELECT id, timeA_id, timeA_nome, timeB_id, timeB_nome, fase, grupo, neutro, data, status, timeA_gols, timeB_gols, rodada_chave 
                                 FROM jogos_clube 
                                 WHERE competicao_id = :idOrigem AND simulador_interno = 1 
-                                ORDER BY id ASC");
+                                ORDER BY data ASC, id ASC");
     $stmtOrigem->bindParam(':idOrigem', $espelharCompeticaoId, PDO::PARAM_INT);
     $stmtOrigem->execute();
     $jogosOrigem = $stmtOrigem->fetchAll(PDO::FETCH_ASSOC);
@@ -85,46 +86,46 @@ if ($espelharCompeticaoId > 0) {
 
     require_once $_SERVER['DOCUMENT_ROOT'] . "/config/sqliteDatabase.php";
     $scheduler = new CompetitionMatchScheduler($options);
+    $gruposEspelho = agruparJogosPorRodadaChave($jogosOrigem, $tipo);
 
     $totalJogosEspelhados = 0;
-    $currentFase = null;
-    $currentGrupo = null;
 
-    foreach ($jogosOrigem as $jOrigem) {
-        $faseOrigem = intval($jOrigem['fase']);
-        $grupoOrigem = trim($jOrigem['grupo'] ?? '');
+    foreach ($gruposEspelho as $grp) {
+        $scheduler->startRound($grp['type'], $grp['key']);
+        foreach ($grp['jogos'] as $jOrigem) {
+            $faseOrigem = intval($jOrigem['fase']);
+            $grupoOrigem = trim($jOrigem['grupo'] ?? '');
 
-        // Se mudou de grupo/fase e não é a primeira iteração, podemos avançar rodada se apropriado
-        if ($currentFase !== null && ($currentFase != $faseOrigem || ($currentGrupo !== '' && $currentGrupo != $grupoOrigem))) {
-            // manter agrupamento
+            // Inversão de Mandos: Quem era visitante vira mandante, quem era mandante vira visitante
+            $novoHomeId = intval($jOrigem['timeB_id'] ?? 0);
+            $novoHomeNome = $jOrigem['timeB_nome'] ?? null;
+            $novoAwayId = intval($jOrigem['timeA_id'] ?? 0);
+            $novoAwayNome = $jOrigem['timeA_nome'] ?? null;
+
+            $novoEstId = getStadiumForMatch($ldb, $novoHomeId, $estadios_times, $estadios);
+            $novoArbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
+            $dataMatch = $scheduler->getNextMatchDateTime();
+            $isNeutro = (isset($jOrigem['neutro']) && intval($jOrigem['neutro']) == 1) ? "true" : "false";
+
+            // Inserir novo confronto espelhado
+            $competicao->inserirJogo(
+                $idCompeticao,
+                ($novoHomeId > 0 ? $novoHomeId : $novoHomeNome),
+                ($novoAwayId > 0 ? $novoAwayId : $novoAwayNome),
+                $faseOrigem,
+                $novoArbId,
+                $novoEstId,
+                $dataMatch,
+                $isNeutro,
+                $grupoOrigem,
+                null,
+                null,
+                null,
+                null,
+                $grp['rodada_chave']
+            );
+            $totalJogosEspelhados++;
         }
-        $currentFase = $faseOrigem;
-        $currentGrupo = $grupoOrigem;
-
-        // Inversão de Mandos: Quem era visitante vira mandante, quem era mandante vira visitante
-        $novoHomeId = intval($jOrigem['timeB_id'] ?? 0);
-        $novoHomeNome = $jOrigem['timeB_nome'] ?? null;
-        $novoAwayId = intval($jOrigem['timeA_id'] ?? 0);
-        $novoAwayNome = $jOrigem['timeA_nome'] ?? null;
-
-        $novoEstId = getStadiumForMatch($ldb, $novoHomeId, $estadios_times, $estadios);
-        $novoArbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
-        $dataMatch = $scheduler->getNextMatchDateTime();
-        $isNeutro = (isset($jOrigem['neutro']) && intval($jOrigem['neutro']) == 1) ? "true" : "false";
-
-        // Inserir novo confronto espelhado
-        $competicao->inserirJogo(
-            $idCompeticao,
-            ($novoHomeId > 0 ? $novoHomeId : $novoHomeNome),
-            ($novoAwayId > 0 ? $novoAwayId : $novoAwayNome),
-            $faseOrigem,
-            $novoArbId,
-            $novoEstId,
-            $dataMatch,
-            $isNeutro,
-            $grupoOrigem
-        );
-        $totalJogosEspelhados++;
     }
 
     echo json_encode([
@@ -285,115 +286,6 @@ function getNeutralStadiumForMatch($ldb, $teamA_id, $teamB_id, $estadios, &$used
     return $escolhido;
 }
 
-// Scheduler Inteligente para Cálculo de Datas e Horários
-class CompetitionMatchScheduler {
-    private $startDate;
-    private $maxGamesPerDay;
-    private $allowedDaysOfWeek; // array de inteiros 0 (Dom) a 6 (Sab), vazio = qualquer dia
-    private $intervalValue;
-    private $intervalUnit; // 'semanas' ou 'dias'
-    private $timesOfDay; // array de strings '16:00', '19:00', etc.
-    
-    private $currentDayTimestamp;
-    private $gamesScheduledToday = 0;
-    private $timeIndexToday = 0;
-
-    public function __construct($options) {
-        $rawStart = !empty($options['data_inicial']) ? $options['data_inicial'] : date("Y-m-d");
-        $this->startDate = date("Y-m-d", strtotime($rawStart));
-        
-        $this->maxGamesPerDay = isset($options['max_jogos_dia']) ? intval($options['max_jogos_dia']) : 0;
-        
-        $this->allowedDaysOfWeek = [];
-        if (!empty($options['dias_semana'])) {
-            $daysArr = explode(',', $options['dias_semana']);
-            foreach ($daysArr as $d) {
-                $d = trim($d);
-                if ($d !== '' && is_numeric($d)) {
-                    $this->allowedDaysOfWeek[] = intval($d);
-                }
-            }
-        }
-        
-        $this->intervalUnit = (isset($options['intervalo_unidade']) && strtolower(trim((string)$options['intervalo_unidade'])) === 'dias') ? 'dias' : 'semanas';
-        $this->intervalValue = (isset($options['intervalo_rodadas']) && intval($options['intervalo_rodadas']) > 0) 
-            ? intval($options['intervalo_rodadas']) 
-            : 1;
-            
-        $rawTimes = !empty($options['horarios_jogos']) ? $options['horarios_jogos'] : '16:00';
-        $timeParts = explode(',', $rawTimes);
-        $this->timesOfDay = [];
-        foreach ($timeParts as $tp) {
-            $tClean = trim($tp);
-            if (!empty($tClean)) {
-                // Valida ou formata HH:MM
-                if (preg_match('/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/', $tClean)) {
-                    $this->timesOfDay[] = $tClean . ':00';
-                } else if (preg_match('/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/', $tClean)) {
-                    $this->timesOfDay[] = $tClean;
-                } else {
-                    $this->timesOfDay[] = '16:00:00';
-                }
-            }
-        }
-        if (empty($this->timesOfDay)) {
-            $this->timesOfDay = ['16:00:00'];
-        }
-
-        // Posicionar na primeira data válida
-        $startTs = strtotime($this->startDate . " 00:00:00");
-        $this->currentDayTimestamp = $this->findNextValidDay($startTs, true);
-        $this->gamesScheduledToday = 0;
-        $this->timeIndexToday = 0;
-    }
-
-    private function findNextValidDay($fromTimestamp, $inclusive = false) {
-        $ts = $inclusive ? $fromTimestamp : strtotime("+1 day", $fromTimestamp);
-        if (empty($this->allowedDaysOfWeek)) {
-            return $ts;
-        }
-        
-        for ($i = 0; $i < 30; $i++) {
-            $w = intval(date('w', $ts));
-            if (in_array($w, $this->allowedDaysOfWeek)) {
-                return $ts;
-            }
-            $ts = strtotime("+1 day", $ts);
-        }
-        return $ts;
-    }
-
-    public function getNextMatchDateTime() {
-        // Se excedeu o máximo de jogos no dia atual (quando maxGamesPerDay > 0), avança para o próximo dia válido
-        if ($this->maxGamesPerDay > 0 && $this->gamesScheduledToday >= $this->maxGamesPerDay) {
-            $this->currentDayTimestamp = $this->findNextValidDay($this->currentDayTimestamp, false);
-            $this->gamesScheduledToday = 0;
-            $this->timeIndexToday = 0;
-        }
-
-        $timeStr = $this->timesOfDay[$this->timeIndexToday % count($this->timesOfDay)];
-        $dateStr = date("Y-m-d", $this->currentDayTimestamp);
-        
-        $this->gamesScheduledToday++;
-        $this->timeIndexToday++;
-
-        return $dateStr . " " . $timeStr;
-    }
-
-    public function advanceRound() {
-        // Ao avançar de rodada:
-
-        // Avança pelo intervalo configurado (em dias ou semanas) a partir do dia atual
-        $strtotimeUnit = ($this->intervalUnit === 'dias') ? 'days' : 'weeks';
-        $nextTs = strtotime("+" . $this->intervalValue . " " . $strtotimeUnit, $this->currentDayTimestamp);
-
-        // Encontra o próximo dia permitido a partir da nova data
-        $this->currentDayTimestamp = $this->findNextValidDay($nextTs, true);
-        $this->gamesScheduledToday = 0;
-        $this->timeIndexToday = 0;
-    }
-}
-
 $scheduler = new CompetitionMatchScheduler($options);
 
 $assignedSlotTeams = [];
@@ -475,9 +367,13 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
     }
     
     // Inserir jogos no banco conforme o número de turnos escolhido
+    $roundNumber = 0;
     for ($r = 1; $r <= $roundsLimit; $r++) {
         $shouldInvert = ($r % 2 == 0);
         foreach ($baseSchedule as $mdayIndex => $matchdayMatches) {
+            $roundNumber++;
+            $scheduler->startRound('rodada', (string)$roundNumber);
+            $rodadaChave = 'rodada_' . $roundNumber;
             foreach ($matchdayMatches as $match) {
                 $home = $shouldInvert ? $match['away'] : $match['home'];
                 $away = $shouldInvert ? $match['home'] : $match['away'];
@@ -491,13 +387,12 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
                     $tB_id = isset($assignedSlotTeams[$away]) ? $assignedSlotTeams[$away] : 0;
                     $tB_nome = ($tB_id == 0) ? $away : null;
                     $estId = ($tA_id != 0) ? getStadiumForMatch($ldb, $tA_id, $estadios_times, $estadios) : (count($estadios) > 0 ? $estadios[array_rand($estadios)]['ID'] : 0);
-                    $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, 2, $arbId, $estId, $dateMatch, "false", null, null, $tA_nome, $tB_nome);
+                    $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, 2, $arbId, $estId, $dateMatch, "false", null, null, $tA_nome, $tB_nome, null, $rodadaChave);
                 } else {
                     $estId = getStadiumForMatch($ldb, $home, $estadios_times, $estadios);
-                    $competicao->inserirJogo($idCompeticao, $home, $away, 2, $arbId, $estId, $dateMatch, "false", null);
+                    $competicao->inserirJogo($idCompeticao, $home, $away, 2, $arbId, $estId, $dateMatch, "false", null, null, null, null, null, $rodadaChave);
                 }
             }
-            $scheduler->advanceRound();
         }
     }
 } else if ($tipo == 1) { // Mata-mata
@@ -586,6 +481,8 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
     }
 
     // Inserir os jogos de IDA
+    $scheduler->startRound('fase', $fase . '_ida');
+    $rodadaChaveIda = 'fase_' . $fase . '_ida';
     foreach ($matchPairs as $idx => $pair) {
         $matchIndex = $idx + 1;
         $home = $pair['home'];
@@ -613,12 +510,13 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
             $neutro = "true";
         }
 
-        $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, $fase, $arbId, $estId, $dateMatch, $neutro, (string)$matchIndex, null, $tA_nome, $tB_nome);
+        $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, $fase, $arbId, $estId, $dateMatch, $neutro, (string)$matchIndex, null, $tA_nome, $tB_nome, null, $rodadaChaveIda);
     }
 
     // Se for ida e volta, avançar rodada e inserir jogos de VOLTA
     if ($temVolta) {
-        $scheduler->advanceRound();
+        $scheduler->startRound('fase', $fase . '_volta');
+        $rodadaChaveVolta = 'fase_' . $fase . '_volta';
         $usedStadiumsInVolta = [];
         foreach ($matchPairs as $idx => $pair) {
             $matchIndex = $idx + 1;
@@ -648,7 +546,7 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
             }
 
             // Inverte mando: time B joga em casa contra time A
-            $competicao->inserirJogo($idCompeticao, $tB_id, $tA_id, $fase, $arbId, $estIdVolta, $dateMatchVolta, $neutroVolta, (string)$matchIndex, null, $tB_nome, $tA_nome);
+            $competicao->inserirJogo($idCompeticao, $tB_id, $tA_id, $fase, $arbId, $estIdVolta, $dateMatchVolta, $neutroVolta, (string)$matchIndex, null, $tB_nome, $tA_nome, null, $rodadaChaveVolta);
         }
     }
 } else if ($tipo == 0) { // Misto (Grupos + Mata-Mata)
@@ -666,29 +564,42 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
         if ($totalTeams > $capacidadeGrupos) {
             $excedente = $totalTeams - $capacidadeGrupos;
             $numTimesPreliminar = $excedente * 2;
+            $prelimPairs = [];
             
             for ($p = 0; $p < $numTimesPreliminar; $p += 2) {
                 $pHome = "P" . ($p + 1);
                 $pAway = "P" . ($p + 2);
-                $arbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
-                $dateMatch1 = $scheduler->getNextMatchDateTime();
-                
                 $tA_id = isset($assignedSlotTeams[$pHome]) ? $assignedSlotTeams[$pHome] : 0;
                 $tA_nome = ($tA_id == 0) ? $pHome : null;
                 $tB_id = isset($assignedSlotTeams[$pAway]) ? $assignedSlotTeams[$pAway] : 0;
                 $tB_nome = ($tB_id == 0) ? $pAway : null;
-                $estId1 = ($tA_id != 0) ? getStadiumForMatch($ldb, $tA_id, $estadios_times, $estadios) : (count($estadios) > 0 ? $estadios[array_rand($estadios)]['ID'] : 0);
-                
-                $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, 1, $arbId, $estId1, $dateMatch1, "false", "P", null, $tA_nome, $tB_nome);
-                
+                $prelimPairs[] = [
+                    'tA_id' => $tA_id,
+                    'tA_nome' => $tA_nome,
+                    'tB_id' => $tB_id,
+                    'tB_nome' => $tB_nome
+                ];
+            }
+
+            if (!empty($prelimPairs)) {
+                $scheduler->startRound('fase', 'preliminar_ida');
+                foreach ($prelimPairs as $pp) {
+                    $arbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
+                    $dateMatch1 = $scheduler->getNextMatchDateTime();
+                    $estId1 = ($pp['tA_id'] != 0) ? getStadiumForMatch($ldb, $pp['tA_id'], $estadios_times, $estadios) : (count($estadios) > 0 ? $estadios[array_rand($estadios)]['ID'] : 0);
+                    $competicao->inserirJogo($idCompeticao, $pp['tA_id'], $pp['tB_id'], 1, $arbId, $estId1, $dateMatch1, "false", "P", null, $pp['tA_nome'], $pp['tB_nome'], null, 'fase_preliminar_ida');
+                }
+
                 if ($tipoPreliminar == 1) {
-                    $scheduler->advanceRound();
-                    $estIdVolta = ($tB_id != 0) ? getStadiumForMatch($ldb, $tB_id, $estadios_times, $estadios) : (count($estadios) > 0 ? $estadios[array_rand($estadios)]['ID'] : 0);
-                    $dateMatch2 = $scheduler->getNextMatchDateTime();
-                    $competicao->inserirJogo($idCompeticao, $tB_id, $tA_id, 1, $arbId, $estIdVolta, $dateMatch2, "false", "P", null, $tB_nome, $tA_nome);
+                    $scheduler->startRound('fase', 'preliminar_volta');
+                    foreach ($prelimPairs as $pp) {
+                        $arbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
+                        $dateMatch2 = $scheduler->getNextMatchDateTime();
+                        $estIdVolta = ($pp['tB_id'] != 0) ? getStadiumForMatch($ldb, $pp['tB_id'], $estadios_times, $estadios) : (count($estadios) > 0 ? $estadios[array_rand($estadios)]['ID'] : 0);
+                        $competicao->inserirJogo($idCompeticao, $pp['tB_id'], $pp['tA_id'], 1, $arbId, $estIdVolta, $dateMatch2, "false", "P", null, $pp['tB_nome'], $pp['tA_nome'], null, 'fase_preliminar_volta');
+                    }
                 }
             }
-            $scheduler->advanceRound();
         }
         
         // Montar grade de todas as rodadas de todos os grupos juntas
@@ -753,9 +664,13 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
         }
 
         // Iterar rodada a rodada através de todos os grupos simultaneamente conforme o número de turnos configurado
+        $roundNumber = 0;
         for ($roundTurn = 1; $roundTurn <= $roundsLimit; $roundTurn++) {
             $shouldInvert = ($roundTurn % 2 == 0);
             for ($mdayIndex = 0; $mdayIndex < $maxMatchdaysInGroups; $mdayIndex++) {
+                $roundNumber++;
+                $scheduler->startRound('rodada', (string)$roundNumber);
+                $rodadaChave = 'rodada_' . $roundNumber;
                 for ($g = 0; $g < $numGroups; $g++) {
                     if (isset($allGroupSchedules[$g][$mdayIndex])) {
                         foreach ($allGroupSchedules[$g][$mdayIndex] as $match) {
@@ -771,11 +686,10 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
                             $tB_nome = ($tB_id == 0) ? $away : null;
                             $estId = ($tA_id != 0) ? getStadiumForMatch($ldb, $tA_id, $estadios_times, $estadios) : (count($estadios) > 0 ? $estadios[array_rand($estadios)]['ID'] : 0);
                             
-                            $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, 2, $arbId, $estId, $dateMatch, "false", $groupName, null, $tA_nome, $tB_nome);
+                            $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, 2, $arbId, $estId, $dateMatch, "false", $groupName, null, $tA_nome, $tB_nome, null, $rodadaChave);
                         }
                     }
                 }
-                $scheduler->advanceRound();
             }
         }
     } else {
@@ -789,27 +703,36 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
             
             $timesPreliminar = array_slice($teams, 0, $numTimesPreliminar);
             $timesGarantidos = array_slice($teams, $numTimesPreliminar);
+            $prelimPairs = [];
             
             for ($p = 0; $p < $numTimesPreliminar; $p += 2) {
                 if (isset($timesPreliminar[$p+1])) {
-                    $pHome = $timesPreliminar[$p];
-                    $pAway = $timesPreliminar[$p+1];
-                    
+                    $prelimPairs[] = [
+                        'home' => $timesPreliminar[$p],
+                        'away' => $timesPreliminar[$p+1]
+                    ];
+                }
+            }
+
+            if (!empty($prelimPairs)) {
+                $scheduler->startRound('fase', 'preliminar_ida');
+                foreach ($prelimPairs as $pp) {
                     $arbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
-                    $estId = getStadiumForMatch($ldb, $pHome, $estadios_times, $estadios);
+                    $estId = getStadiumForMatch($ldb, $pp['home'], $estadios_times, $estadios);
                     $dateMatch1 = $scheduler->getNextMatchDateTime();
-                    
-                    $competicao->inserirJogo($idCompeticao, $pHome, $pAway, 1, $arbId, $estId, $dateMatch1, "false", "P");
-                    
-                    if ($tipoPreliminar == 1) {
-                        $scheduler->advanceRound();
-                        $estIdVolta = getStadiumForMatch($ldb, $pAway, $estadios_times, $estadios);
+                    $competicao->inserirJogo($idCompeticao, $pp['home'], $pp['away'], 1, $arbId, $estId, $dateMatch1, "false", "P", null, null, null, null, 'fase_preliminar_ida');
+                }
+
+                if ($tipoPreliminar == 1) {
+                    $scheduler->startRound('fase', 'preliminar_volta');
+                    foreach ($prelimPairs as $pp) {
+                        $arbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
+                        $estIdVolta = getStadiumForMatch($ldb, $pp['away'], $estadios_times, $estadios);
                         $dateMatch2 = $scheduler->getNextMatchDateTime();
-                        $competicao->inserirJogo($idCompeticao, $pAway, $pHome, 1, $arbId, $estIdVolta, $dateMatch2, "false", "P");
+                        $competicao->inserirJogo($idCompeticao, $pp['away'], $pp['home'], 1, $arbId, $estIdVolta, $dateMatch2, "false", "P", null, null, null, null, 'fase_preliminar_volta');
                     }
                 }
             }
-            $scheduler->advanceRound();
             
             $vencedoresPreliminarSlots = [];
             for ($v = 1; $v <= $excedente; $v++) {
@@ -878,9 +801,13 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
         }
 
         // Iterar rodada a rodada através de todos os grupos simultaneamente conforme o número de turnos configurado
+        $roundNumber = 0;
         for ($roundTurn = 1; $roundTurn <= $roundsLimit; $roundTurn++) {
             $shouldInvert = ($roundTurn % 2 == 0);
             for ($mdayIndex = 0; $mdayIndex < $maxMatchdaysInGroups; $mdayIndex++) {
+                $roundNumber++;
+                $scheduler->startRound('rodada', (string)$roundNumber);
+                $rodadaChave = 'rodada_' . $roundNumber;
                 for ($g = 0; $g < $numGroups; $g++) {
                     if (isset($allGroupSchedules[$g][$mdayIndex])) {
                         foreach ($allGroupSchedules[$g][$mdayIndex] as $match) {
@@ -891,11 +818,10 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
                             $estId = getStadiumForMatch($ldb, $home, $estadios_times, $estadios);
                             $dateMatch = $scheduler->getNextMatchDateTime();
                             
-                            $competicao->inserirJogo($idCompeticao, $home, $away, 2, $arbId, $estId, $dateMatch, "false", $groupName);
+                            $competicao->inserirJogo($idCompeticao, $home, $away, 2, $arbId, $estId, $dateMatch, "false", $groupName, null, null, null, null, $rodadaChave);
                         }
                     }
                 }
-                $scheduler->advanceRound();
             }
         }
     }

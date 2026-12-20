@@ -421,15 +421,21 @@ class TrioArbitragem{
 		
 	}
 	
-	function read($nivelMinimo, $federacao){
+	function read($nivelMinimo, $federacao, $pais = null){
 		
-	$nivelMinimo = htmlspecialchars(strip_tags($nivelMinimo));
-	$federacao = htmlspecialchars(strip_tags($federacao));
+	$nivelMinimo = (int)$nivelMinimo;
+	$federacao = (int)$federacao;
+	$pais = ($pais !== null) ? (int)$pais : 0;
 	
-	if($federacao != 0){
+	if($pais > 0){
+		$subquery = "AND a.pais = :pais ";
+		$ranqueavelClause = "";
+	} else if($federacao != 0){
 		$subquery = "AND p.federacao = :federacao ";
+		$ranqueavelClause = " AND p.ranqueavel = 0";
 	} else {
 		$subquery = "";
+		$ranqueavelClause = " AND p.ranqueavel = 0";
 	}
 
     $query = "SELECT
@@ -437,14 +443,16 @@ class TrioArbitragem{
             FROM
                 " . $this->table_name . " a
             LEFT JOIN paises p ON a.pais = p.id
-			WHERE a.nivel >= :nivelMinimo AND a.ativo = 1 ".$subquery." AND p.ranqueavel = 0 
+			WHERE a.nivel >= :nivelMinimo AND a.ativo = 1 ".$subquery.$ranqueavelClause." 
             ORDER BY
                 a.nomeArbitro ASC";
 
     $stmt = $this->conn->prepare( $query );
-	$stmt->bindParam(":nivelMinimo",$nivelMinimo);
-	if($federacao != 0){
-		$stmt->bindParam(":federacao",$federacao);
+	$stmt->bindValue(":nivelMinimo", $nivelMinimo, PDO::PARAM_INT);
+	if($pais > 0){
+		$stmt->bindValue(":pais", $pais, PDO::PARAM_INT);
+	} else if($federacao != 0){
+		$stmt->bindValue(":federacao", $federacao, PDO::PARAM_INT);
 	}
     $stmt->execute();
 

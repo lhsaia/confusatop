@@ -28,6 +28,24 @@ $logo_competicao = $info['logo'];
 
 $options = $competicao->getOptions($idCompeticao);
 
+require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/calendario_helper.php";
+$datasRodadasCfg = normalizarDatasRodadas(isset($options['datas_rodadas']) ? $options['datas_rodadas'] : null);
+$modoCalendarioAtual = $datasRodadasCfg['modo'];
+
+$totalJogosGerados = 0;
+$totalJogosSimulados = 0;
+try {
+    $stmtJogosStats = $db->prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status = 1 OR timeA_gols IS NOT NULL OR timeB_gols IS NOT NULL THEN 1 ELSE 0 END) AS simulados FROM jogos_clube WHERE competicao_id = :id AND simulador_interno = 1");
+    $stmtJogosStats->bindValue(':id', intval($idCompeticao), PDO::PARAM_INT);
+    $stmtJogosStats->execute();
+    $rowStats = $stmtJogosStats->fetch(PDO::FETCH_ASSOC);
+    if ($rowStats) {
+        $totalJogosGerados = intval($rowStats['total'] ?? 0);
+        $totalJogosSimulados = intval($rowStats['simulados'] ?? 0);
+    }
+} catch (\Throwable $e) {}
+$totalJogosPendentes = max(0, $totalJogosGerados - $totalJogosSimulados);
+
 // Obter dados adicionais do MariaDB
 $stmtTodosArb = $db->prepare("SELECT a.id, a.nomeArbitro, a.pais, a.nivel, p.federacao, p.nome as nomePais, p.sigla as siglaPais FROM arbitros a LEFT JOIN paises p ON a.pais = p.id ORDER BY a.nomeArbitro");
 $stmtTodosArb->execute();
@@ -486,6 +504,30 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 			<span class="material-symbols-outlined">calendar_month</span>
 			Calendário & Agendamento de Jogos
 		</h3>
+
+		<label style="margin-top: 0;">Modo de Agendamento das Rodadas</label>
+		<div class="calendario-modo-grid">
+			<label class="calendario-modo-card <?php echo ($modoCalendarioAtual !== 'personalizado' ? 'active' : ''); ?>" for="modo_calendario_auto">
+				<input type="radio" name="input_modo_calendario" id="modo_calendario_auto" value="automatico" <?php echo ($modoCalendarioAtual !== 'personalizado' ? 'checked' : ''); ?>>
+				<div class="radio-card-content">
+					<span class="material-symbols-outlined">event_repeat</span>
+					<div class="radio-card-texts">
+						<strong>Automático (Intervalo Fixo)</strong>
+						<small>Calcula as rodadas usando data inicial, dias da semana e intervalo</small>
+					</div>
+				</div>
+			</label>
+			<label class="calendario-modo-card <?php echo ($modoCalendarioAtual === 'personalizado' ? 'active' : ''); ?>" for="modo_calendario_custom">
+				<input type="radio" name="input_modo_calendario" id="modo_calendario_custom" value="personalizado" <?php echo ($modoCalendarioAtual === 'personalizado' ? 'checked' : ''); ?>>
+				<div class="radio-card-content">
+					<span class="material-symbols-outlined">edit_calendar</span>
+					<div class="radio-card-texts">
+						<strong>Datas por Rodada (Estilo Scheduler)</strong>
+						<small>Escolha manualmente a data de cada rodada ou fase do torneio</small>
+					</div>
+				</div>
+			</label>
+		</div>
 		
 		<div style="display: flex; gap: 15px; flex-wrap: wrap;">
 			<div style="flex: 1; min-width: 180px;">
@@ -501,7 +543,7 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 		</div>
 
 		<?php
-		$dias_configurados = !empty($options['dias_semana']) ? explode(',', $options['dias_semana']) : [];
+		$dias_configurados = (isset($options['dias_semana']) && trim((string)$options['dias_semana']) !== '') ? explode(',', $options['dias_semana']) : [];
 		$dias_nomes = [
 			'0' => 'Domingo',
 			'1' => 'Segunda-feira',
@@ -545,6 +587,46 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 				<input type='text' name='input_horariosjogos' id='input_horariosjogos' placeholder='Ex: 16:00, 19:00, 21:30' value='<?php echo htmlspecialchars(isset($options['horarios_jogos']) && $options['horarios_jogos'] !== '' ? $options['horarios_jogos'] : '16:00'); ?>'/>
 				<small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: 4px;">Jogos do mesmo dia serão distribuídos alternadamente entre estes horários.</small>
 			</div>
+		</div>
+
+		<div id="hint_regra_base_custom" class="calendario-hint-custom" style="<?php echo ($modoCalendarioAtual === 'personalizado' ? '' : 'display:none;'); ?>">
+			<span class="material-symbols-outlined" style="font-size: 1.2rem; flex-shrink: 0;">info</span>
+			<span>Os parâmetros acima servem de modelo ao clicar em <strong>Preencher pela regra acima</strong>, e <strong>Máx. Jogos por Dia</strong> + <strong>Horários</strong> continuam valendo dentro de cada rodada personalizada.</span>
+		</div>
+
+		<div id="secao_datas_rodadas" class="secao-datas-rodadas" style="<?php echo ($modoCalendarioAtual === 'personalizado' ? '' : 'display:none;'); ?>">
+			<div class="datas-rodadas-toolbar">
+				<span id="contador_datas_rodadas" class="datas-rodadas-contador">0 / 0 datas definidas</span>
+				<div class="datas-rodadas-toolbar-actions">
+					<button type="button" id="btn_preencher_datas_regra" class="btn-calendario-acao">
+						<span class="material-symbols-outlined" style="font-size: 1rem;">auto_fix_high</span>
+						Preencher pela regra acima
+					</button>
+					<button type="button" id="btn_limpar_datas_rodadas" class="btn-calendario-acao btn-calendario-danger">
+						<span class="material-symbols-outlined" style="font-size: 1rem;">delete_sweep</span>
+						Limpar datas
+					</button>
+				</div>
+			</div>
+
+			<?php if ($totalJogosGerados > 0): ?>
+			<div class="datas-rodadas-reaplicar-box">
+				<div class="datas-rodadas-reaplicar-info">
+					<strong>Tabela já gerada:</strong> <?php echo $totalJogosPendentes; ?> jogo(s) pendente(s) serão atualizados com as novas datas.
+					<?php if ($totalJogosSimulados > 0): ?>
+						<span>(<?php echo $totalJogosSimulados; ?> jogo(s) já simulado(s) permanecerão intactos.)</span>
+					<?php else: ?>
+						<span>(Jogos já simulados nunca são alterados.)</span>
+					<?php endif; ?>
+				</div>
+				<button type="button" id="btn_reaplicar_datas_jogos" class="btn-calendario-acao btn-calendario-apply">
+					<span class="material-symbols-outlined" style="font-size: 1rem;">event_available</span>
+					Aplicar nos jogos já gerados
+				</button>
+			</div>
+			<?php endif; ?>
+
+			<div id="lista_datas_rodadas" class="datas-rodadas-list"></div>
 		</div>
 	</div>
 
@@ -1227,6 +1309,432 @@ $(document).ready(function($){
 		}
 	});
 
+	// --- Gerenciador de Datas Individuais por Rodada / Fase (Estilo Scheduler) ---
+	window.datasRodadasState = <?php echo json_encode($datasRodadasCfg); ?>;
+	if (!window.datasRodadasState || typeof window.datasRodadasState !== 'object') {
+		window.datasRodadasState = { modo: 'automatico', rodadas: {}, fases: {} };
+	}
+	if (!window.datasRodadasState.rodadas || Array.isArray(window.datasRodadasState.rodadas)) {
+		window.datasRodadasState.rodadas = {};
+	}
+	if (!window.datasRodadasState.fases || Array.isArray(window.datasRodadasState.fases)) {
+		window.datasRodadasState.fases = {};
+	}
+
+	function parseYmdUtc(ymd) {
+		if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+		let parts = ymd.split('-');
+		let dt = new Date(Date.UTC(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10)));
+		if (isNaN(dt.getTime())) return null;
+		return dt;
+	}
+
+	function formatYmdUtc(dt) {
+		let y = dt.getUTCFullYear();
+		let m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+		let d = String(dt.getUTCDate()).padStart(2, '0');
+		return y + '-' + m + '-' + d;
+	}
+
+	function addDaysYmd(ymd, days) {
+		let dt = parseYmdUtc(ymd);
+		if (!dt) return '';
+		dt.setUTCDate(dt.getUTCDate() + days);
+		return formatYmdUtc(dt);
+	}
+
+	function diffDaysYmd(fromYmd, toYmd) {
+		let a = parseYmdUtc(fromYmd);
+		let b = parseYmdUtc(toYmd);
+		if (!a || !b) return 0;
+		return Math.round((b.getTime() - a.getTime()) / 86400000);
+	}
+
+	function weekdayShortYmd(ymd) {
+		let dt = parseYmdUtc(ymd);
+		if (!dt) return '--';
+		const dias = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+		return dias[dt.getUTCDay()];
+	}
+
+	function getAllowedWeekdaysFromUI() {
+		let arr = [];
+		$(".chk_dia_semana:checked").each(function(){
+			let v = parseInt($(this).val(), 10);
+			if (!isNaN(v)) arr.push(v);
+		});
+		return arr;
+	}
+
+	function findNextValidUtcDate(utcDate, allowedDays, inclusive) {
+		let dt = new Date(utcDate.getTime());
+		if (!inclusive) {
+			dt.setUTCDate(dt.getUTCDate() + 1);
+		}
+		if (!allowedDays || allowedDays.length === 0) {
+			return dt;
+		}
+		for (let i = 0; i < 30; i++) {
+			if (allowedDays.indexOf(dt.getUTCDay()) !== -1) {
+				return dt;
+			}
+			dt.setUTCDate(dt.getUTCDate() + 1);
+		}
+		return dt;
+	}
+
+	function getIntervalDaysFromUI() {
+		let val = parseInt($("#input_intervalorodadas").val(), 10) || 1;
+		if (val < 1) val = 1;
+		let unidade = $("#input_intervalo_unidade").val() || 'semanas';
+		return (unidade === 'dias') ? val : (val * 7);
+	}
+
+	function getCustomDateValue(tipo, chave) {
+		if (tipo === 'rodada') {
+			return window.datasRodadasState.rodadas[chave] || '';
+		}
+		return window.datasRodadasState.fases[chave] || '';
+	}
+
+	function setCustomDateValue(tipo, chave, val) {
+		let target = (tipo === 'rodada') ? window.datasRodadasState.rodadas : window.datasRodadasState.fases;
+		if (val && /^\d{4}-\d{2}-\d{2}$/.test(val)) {
+			target[chave] = val;
+		} else {
+			delete target[chave];
+		}
+	}
+
+	function addKnockoutPhasesToList(list, startBracketSize, idaVolta, finalUnica, grupoLabel) {
+		const sizesOrder = [128, 64, 32, 16, 8, 4, 2];
+		const metaMap = {
+			128: { id: 11, nome: '64-avos de Final' },
+			64:  { id: 10, nome: '32-avos de Final' },
+			32:  { id: 9,  nome: '16-avos de Final' },
+			16:  { id: 3,  nome: 'Oitavas de Final' },
+			8:   { id: 4,  nome: 'Quartas de Final' },
+			4:   { id: 5,  nome: 'Semifinal' },
+			2:   { id: 8,  nome: 'Final' }
+		};
+		let started = false;
+		sizesOrder.forEach(function(sz){
+			if (sz === startBracketSize) started = true;
+			if (!started) return;
+			let meta = metaMap[sz];
+			let isFinal = (meta.id === 8);
+			let temVoltaFase = idaVolta && !(isFinal && finalUnica);
+			if (temVoltaFase) {
+				list.push({ tipo: 'fase', chave: meta.id + '_ida', label: meta.nome + ' - Ida', grupoLabel: grupoLabel });
+				list.push({ tipo: 'fase', chave: meta.id + '_volta', label: meta.nome + ' - Volta', grupoLabel: grupoLabel });
+			} else {
+				list.push({ tipo: 'fase', chave: meta.id + '_ida', label: meta.nome, grupoLabel: grupoLabel });
+			}
+		});
+	}
+
+	function calcularEstruturaRodadas() {
+		let list = [];
+		let tipoComp = $("#input_tipocompeticao").val();
+		let numTeams = Math.max(2, parseInt($("#input_numerotimes").val(), 10) || 2);
+
+		if (tipoComp == "2") {
+			let turnos = Math.max(1, Math.min(4, parseInt($("#input_turnospontoscorridos").val(), 10) || 2));
+			let rodadasTurno = (numTeams % 2 === 0) ? (numTeams - 1) : numTeams;
+			let totalRodadas = rodadasTurno * turnos;
+			for (let r = 1; r <= totalRodadas; r++) {
+				list.push({
+					tipo: 'rodada',
+					chave: String(r),
+					label: 'Rodada ' + r,
+					grupoLabel: 'Pontos Corridos'
+				});
+			}
+		} else if (tipoComp == "1") {
+			let bracketSize = 2;
+			while (bracketSize < numTeams && bracketSize < 128) {
+				bracketSize *= 2;
+			}
+			let idaVolta = ($("#input_matamata_formato").val() == "1");
+			let finalUnica = $("#input_finalunica_matamata").is(":checked");
+			addKnockoutPhasesToList(list, bracketSize, idaVolta, finalUnica, 'Mata-Mata');
+		} else {
+			let numGrupos = Math.max(1, parseInt($("#input_numgrupos").val(), 10) || 4);
+			let timesPorGrupo = Math.max(2, parseInt($("#input_timesporgrupo").val(), 10) || 4);
+			let capGrupos = numGrupos * timesPorGrupo;
+
+			if (numTeams > capGrupos) {
+				let prelimIdaVolta = ($("#input_preliminar_formato").val() == "1");
+				if (prelimIdaVolta) {
+					list.push({ tipo: 'fase', chave: 'preliminar_ida', label: 'Preliminar - Ida', grupoLabel: 'Preliminar' });
+					list.push({ tipo: 'fase', chave: 'preliminar_volta', label: 'Preliminar - Volta', grupoLabel: 'Preliminar' });
+				} else {
+					list.push({ tipo: 'fase', chave: 'preliminar_ida', label: 'Fase Preliminar', grupoLabel: 'Preliminar' });
+				}
+			}
+
+			let turnosGrupos = ($("#input_turnosgrupos").val() == "0") ? 1 : 2;
+			let rodadasPorTurno = (timesPorGrupo % 2 === 0) ? (timesPorGrupo - 1) : timesPorGrupo;
+			let totalRodadasGrupos = rodadasPorTurno * turnosGrupos;
+			for (let r = 1; r <= totalRodadasGrupos; r++) {
+				list.push({
+					tipo: 'rodada',
+					chave: String(r),
+					label: 'Rodada ' + r,
+					grupoLabel: 'Fase de Grupos'
+				});
+			}
+
+			let classificados = Math.min(capGrupos, numGrupos * 2);
+			if (classificados < 2) classificados = 2;
+			let bracketSize = 2;
+			while (bracketSize < classificados && bracketSize < 128) {
+				bracketSize *= 2;
+			}
+			let mmIdaVolta = ($("#input_matamata_formato_misto").val() == "1");
+			let finalUnicaMisto = $("#input_finalunica").is(":checked");
+			addKnockoutPhasesToList(list, bracketSize, mmIdaVolta, finalUnicaMisto, 'Mata-Mata');
+		}
+
+		return list;
+	}
+
+	function renderDatasRodadas() {
+		let $list = $("#lista_datas_rodadas");
+		let items = calcularEstruturaRodadas();
+		$list.empty();
+
+		let definedCount = 0;
+		let prevValidDate = '';
+
+		items.forEach(function(item, idx){
+			let val = getCustomDateValue(item.tipo, item.chave);
+			if (val) definedCount++;
+
+			let isOutOfOrder = (val !== '' && prevValidDate !== '' && val < prevValidDate);
+			if (val !== '') {
+				prevValidDate = val;
+			}
+
+			let $row = $('<div class="data-rodada-row"></div>')
+				.attr('data-idx', idx)
+				.attr('data-tipo', item.tipo)
+				.attr('data-chave', item.chave);
+			if (isOutOfOrder) {
+				$row.addClass('has-warning');
+			}
+
+			let $labelWrap = $('<div class="data-rodada-label-wrap"></div>');
+			let $badge = $('<span class="data-rodada-badge"></span>').text(item.grupoLabel);
+			if (item.tipo === 'fase') {
+				$badge.addClass('badge-fase');
+			}
+			let $lbl = $('<span class="data-rodada-label"></span>').text(item.label);
+			$labelWrap.append($badge).append($lbl);
+
+			let $controls = $('<div class="data-rodada-controls"></div>');
+			let $dateInput = $('<input type="date" class="input-data-rodada">')
+				.val(val)
+				.attr('data-prev-date', val);
+			let $weekday = $('<span class="data-rodada-dia-semana"></span>').text(weekdayShortYmd(val));
+
+			$controls.append($dateInput).append($weekday);
+
+			if (isOutOfOrder) {
+				let $warn = $('<span class="data-rodada-alerta"><span class="material-symbols-outlined" style="font-size:0.95rem;">warning</span> Anterior à rodada prévia</span>');
+				$controls.append($warn);
+			}
+
+			if (idx < items.length - 1) {
+				let $btnShift = $('<button type="button" class="btn-propagar-rodada" title="Deslocar rodadas seguintes em cascata"><span class="material-symbols-outlined" style="font-size:1.1rem;">event_repeat</span></button>');
+				$controls.append($btnShift);
+			}
+
+			$row.append($labelWrap).append($controls);
+			$list.append($row);
+		});
+
+		$("#contador_datas_rodadas").text(definedCount + " / " + items.length + " datas definidas");
+	}
+
+	function toggleModoCalendarioUI() {
+		let modo = $('input[name="input_modo_calendario"]:checked').val() || 'automatico';
+		window.datasRodadasState.modo = modo;
+		$('.calendario-modo-card').removeClass('active');
+		$('input[name="input_modo_calendario"]:checked').closest('.calendario-modo-card').addClass('active');
+
+		if (modo === 'personalizado') {
+			$("#hint_regra_base_custom").slideDown(150);
+			$("#secao_datas_rodadas").slideDown(200);
+			renderDatasRodadas();
+		} else {
+			$("#hint_regra_base_custom").slideUp(150);
+			$("#secao_datas_rodadas").slideUp(200);
+		}
+	}
+
+	$('input[name="input_modo_calendario"]').on("change", function(){
+		toggleModoCalendarioUI();
+	});
+
+	$("#input_numerotimes, #input_tipocompeticao, #input_numgrupos, #input_timesporgrupo, #input_preliminar_formato, #input_turnosgrupos, #input_matamata_formato_misto, #input_finalunica, #input_matamata_formato, #input_finalunica_matamata, #input_turnospontoscorridos").on("change input", function(){
+		if (($('input[name="input_modo_calendario"]:checked').val() || 'automatico') === 'personalizado') {
+			renderDatasRodadas();
+		}
+	});
+
+	$(document).on("change", ".input-data-rodada", function(){
+		let $input = $(this);
+		let $row = $input.closest(".data-rodada-row");
+		let tipo = $row.attr("data-tipo");
+		let chave = $row.attr("data-chave");
+		let newVal = $input.val();
+		let prevVal = $input.attr("data-prev-date") || '';
+
+		setCustomDateValue(tipo, chave, newVal);
+
+		let delta = (prevVal && newVal) ? diffDaysYmd(prevVal, newVal) : 0;
+		renderDatasRodadas();
+
+		if (delta !== 0) {
+			let idx = $row.attr("data-idx");
+			let $newRow = $('#lista_datas_rodadas .data-rodada-row[data-idx="' + idx + '"]');
+			$newRow.attr("data-last-delta", delta);
+			$newRow.find(".btn-propagar-rodada").addClass("has-delta").attr("title", "Deslocar rodadas seguintes em " + (delta > 0 ? "+" + delta : delta) + " dia(s)");
+		}
+	});
+
+	$(document).on("click", ".btn-propagar-rodada", function(){
+		let $row = $(this).closest(".data-rodada-row");
+		let idx = parseInt($row.attr("data-idx"), 10);
+		let items = calcularEstruturaRodadas();
+		if (isNaN(idx) || idx < 0 || idx >= items.length) return;
+
+		let curItem = items[idx];
+		let curDate = getCustomDateValue(curItem.tipo, curItem.chave);
+		if (!curDate) {
+			alert("Defina primeiro uma data para esta rodada/fase antes de deslocar as seguintes.");
+			return;
+		}
+
+		let lastDelta = parseInt($row.attr("data-last-delta"), 10);
+		let defaultShift = (!isNaN(lastDelta) && lastDelta !== 0) ? lastDelta : getIntervalDaysFromUI();
+		let resp = prompt("Deslocar todas as rodadas/fases seguintes em quantos dias? (use valor negativo para antecipar)", String(defaultShift));
+		if (resp === null) return;
+
+		let shiftDays = parseInt(resp, 10);
+		if (isNaN(shiftDays) || shiftDays === 0) return;
+
+		let intervalDays = getIntervalDaysFromUI();
+		let allowedDays = getAllowedWeekdaysFromUI();
+		let runningDate = curDate;
+
+		for (let j = idx + 1; j < items.length; j++) {
+			let nextItem = items[j];
+			let existing = getCustomDateValue(nextItem.tipo, nextItem.chave);
+			if (existing) {
+				let shifted = addDaysYmd(existing, shiftDays);
+				setCustomDateValue(nextItem.tipo, nextItem.chave, shifted);
+				runningDate = shifted;
+			} else {
+				let baseNext = parseYmdUtc(addDaysYmd(runningDate, intervalDays));
+				if (baseNext) {
+					let snapped = formatYmdUtc(findNextValidUtcDate(baseNext, allowedDays, true));
+					setCustomDateValue(nextItem.tipo, nextItem.chave, snapped);
+					runningDate = snapped;
+				}
+			}
+		}
+
+		renderDatasRodadas();
+	});
+
+	$("#btn_preencher_datas_regra").on("click", function(){
+		let items = calcularEstruturaRodadas();
+		if (items.length === 0) return;
+
+		let rawStart = $("#input_datainicial").val();
+		let startDt = rawStart ? parseYmdUtc(rawStart) : null;
+		if (!startDt) {
+			let now = new Date();
+			startDt = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+		}
+
+		let allowedDays = getAllowedWeekdaysFromUI();
+		let intervalDays = getIntervalDaysFromUI();
+		let currentDt = findNextValidUtcDate(startDt, allowedDays, true);
+
+		items.forEach(function(item, idx){
+			if (idx > 0) {
+				let nextDt = new Date(currentDt.getTime());
+				nextDt.setUTCDate(nextDt.getUTCDate() + intervalDays);
+				currentDt = findNextValidUtcDate(nextDt, allowedDays, true);
+			}
+			setCustomDateValue(item.tipo, item.chave, formatYmdUtc(currentDt));
+		});
+
+		renderDatasRodadas();
+	});
+
+	$("#btn_limpar_datas_rodadas").on("click", function(){
+		if (!confirm("Deseja limpar todas as datas personalizadas desta competição?")) {
+			return;
+		}
+		window.datasRodadasState.rodadas = {};
+		window.datasRodadasState.fases = {};
+		renderDatasRodadas();
+	});
+
+	$("#btn_reaplicar_datas_jogos").on("click", function(){
+		if (!confirm("Deseja aplicar as datas configuradas aos jogos já gerados e ainda pendentes? Jogos que já foram simulados NÃO serão alterados.")) {
+			return;
+		}
+
+		let diasArr = [];
+		$(".chk_dia_semana:checked").each(function(){
+			diasArr.push($(this).val());
+		});
+
+		let payloadDatas = {
+			modo: $('input[name="input_modo_calendario"]:checked').val() || 'automatico',
+			rodadas: window.datasRodadasState.rodadas || {},
+			fases: window.datasRodadasState.fases || {}
+		};
+
+		let $btn = $(this);
+		$btn.prop("disabled", true);
+
+		$.ajax({
+			method: "POST",
+			url: "/competicoes/reaplicar_datas_rodadas.php",
+			dataType: "json",
+			data: {
+				id_competicao: idCompeticao,
+				data_inicial: $("#input_datainicial").val(),
+				max_jogos_dia: $("#input_maxjogosdia").val(),
+				dias_semana: diasArr.join(','),
+				intervalo_rodadas: $("#input_intervalorodadas").val(),
+				intervalo_unidade: $("#input_intervalo_unidade").val() || 'semanas',
+				horarios_jogos: $("#input_horariosjogos").val(),
+				datas_rodadas: JSON.stringify(payloadDatas)
+			}
+		}).done(function(res){
+			$btn.prop("disabled", false);
+			if (res && res.success) {
+				alert("Datas reaplicadas com sucesso!\nJogos atualizados: " + (res.atualizados || 0) + "\nJogos simulados preservados: " + (res.simulados_preservados || 0));
+			} else {
+				alert("Não foi possível reaplicar as datas: " + ((res && res.error) ? res.error : "Erro desconhecido."));
+			}
+		}).fail(function(){
+			$btn.prop("disabled", false);
+			alert("Erro de conexão ao tentar reaplicar as datas dos jogos.");
+		});
+	});
+
+	if (($('input[name="input_modo_calendario"]:checked').val() || 'automatico') === 'personalizado') {
+		renderDatasRodadas();
+	}
+
 	$('#salvar').click(function(){
 		var formData = new FormData();
 		
@@ -1297,11 +1805,9 @@ $(document).ready(function($){
 		let estadios_times = $("#input_estadiostimes").prop("checked") * 1;
 		let capacidade_minima_estadio = parseInt($("#input_capacidade_minima_estadio").val()) || 0;
 		let capacidade_minima_final = parseInt($("#input_capacidade_minima_final").val()) || 0;
-		let arbitros_pais = $("#select_arbitros_pais").val();
-		let arbitros_federacao = $("#select_arbitros_fed").val();
 		let selectedArbsCheck = $("#select_arbitros").val() || [];
-		if (selectedArbsCheck.length === 0 && (!arbitros_pais || arbitros_pais == "0") && (!arbitros_federacao || arbitros_federacao == "0")) {
-			alert("Atenção: É obrigatório incluir pelo menos um árbitro na competição (selecione árbitros específicos ou inclua por País ou Federação). Sem árbitros cadastrados, as partidas não podem ser simuladas.");
+		if (selectedArbsCheck.length === 0) {
+			alert("Atenção: É obrigatório incluir pelo menos um árbitro na competição. Sem árbitros cadastrados, as partidas não podem ser simuladas.");
 			$('html, body').animate({
 				scrollTop: $("#select_arbitros").offset().top - 120
 			}, 300);
@@ -1364,8 +1870,6 @@ $(document).ready(function($){
 		formData.append('estadios_times',estadios_times);
 		formData.append('capacidade_minima_estadio',capacidade_minima_estadio);
 		formData.append('capacidade_minima_final',capacidade_minima_final);
-		formData.append('arbitros_pais',arbitros_pais);
-		formData.append('arbitros_federacao',arbitros_federacao);
 		formData.append('desempate_grupos',desempate_grupos);
 		formData.append('data_inicial',data_inicial);
 		formData.append('max_jogos_dia',max_jogos_dia);
@@ -1373,6 +1877,13 @@ $(document).ready(function($){
 		formData.append('intervalo_rodadas',intervalo_rodadas);
 		formData.append('intervalo_unidade',intervalo_unidade);
 		formData.append('horarios_jogos',horarios_jogos);
+
+		let datasRodadasPayload = {
+			modo: $('input[name="input_modo_calendario"]:checked').val() || 'automatico',
+			rodadas: (window.datasRodadasState && window.datasRodadasState.rodadas) ? window.datasRodadasState.rodadas : {},
+			fases: (window.datasRodadasState && window.datasRodadasState.fases) ? window.datasRodadasState.fases : {}
+		};
+		formData.append('datas_rodadas', JSON.stringify(datasRodadasPayload));
 
 		// Zonas e Cores da Tabela
 		let zonasList = syncZonasFromUI();
