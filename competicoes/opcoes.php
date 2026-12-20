@@ -589,6 +589,59 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 			</div>
 		</div>
 
+		<div id="secao_datas_bloqueadas" class="secao-datas-bloqueadas">
+			<div class="bloqueios-header">
+				<div class="bloqueios-title-wrap">
+					<span class="material-symbols-outlined">event_busy</span>
+					<span class="bloqueios-title-text">Datas Bloqueadas / Feriados (Sem Jogos)</span>
+					<span id="contador_datas_bloqueadas" class="datas-rodadas-contador">0 bloqueio(s)</span>
+				</div>
+				<div class="bloqueios-presets">
+					<button type="button" id="btn_preset_natal" class="btn-preset-bloqueio">+ Natal (24–26/12)</button>
+					<button type="button" id="btn_preset_anonovo" class="btn-preset-bloqueio">+ Ano Novo (31/12–02/01)</button>
+					<button type="button" id="btn_preset_recesso" class="btn-preset-bloqueio">+ Fim de Ano (23/12–02/01)</button>
+				</div>
+			</div>
+
+			<div class="bloqueio-form-row">
+				<div class="bloqueio-field-group">
+					<label for="bloqueio_inicio">Início</label>
+					<input type="date" id="bloqueio_inicio">
+				</div>
+				<div class="bloqueio-field-group">
+					<label for="bloqueio_fim">Fim (opcional)</label>
+					<input type="date" id="bloqueio_fim">
+				</div>
+				<div class="bloqueio-field-group bloqueio-field-desc">
+					<label for="bloqueio_label">Descrição (opcional)</label>
+					<input type="text" id="bloqueio_label" maxlength="60" placeholder="Descrição (ex: Natal, Carnaval)">
+				</div>
+				<button type="button" id="btn_add_bloqueio" class="btn-calendario-acao">
+					<span class="material-symbols-outlined" style="font-size: 1rem;">event_busy</span>
+					Adicionar
+				</button>
+			</div>
+
+			<div id="lista_datas_bloqueadas" class="bloqueios-list"></div>
+		</div>
+
+		<?php if ($totalJogosGerados > 0): ?>
+		<div class="datas-rodadas-reaplicar-box" style="margin-top: 14px;">
+			<div class="datas-rodadas-reaplicar-info">
+				<strong>Tabela já gerada:</strong> <?php echo $totalJogosPendentes; ?> jogo(s) pendente(s) serão atualizados com as novas datas.
+				<?php if ($totalJogosSimulados > 0): ?>
+					<span>(<?php echo $totalJogosSimulados; ?> jogo(s) já simulado(s) permanecerão intactos.)</span>
+				<?php else: ?>
+					<span>(Jogos já simulados nunca são alterados.)</span>
+				<?php endif; ?>
+			</div>
+			<button type="button" id="btn_reaplicar_datas_jogos" class="btn-calendario-acao btn-calendario-apply">
+				<span class="material-symbols-outlined" style="font-size: 1rem;">event_available</span>
+				Aplicar nos jogos já gerados
+			</button>
+		</div>
+		<?php endif; ?>
+
 		<div id="hint_regra_base_custom" class="calendario-hint-custom" style="<?php echo ($modoCalendarioAtual === 'personalizado' ? '' : 'display:none;'); ?>">
 			<span class="material-symbols-outlined" style="font-size: 1.2rem; flex-shrink: 0;">info</span>
 			<span>Os parâmetros acima servem de modelo ao clicar em <strong>Preencher pela regra acima</strong>, e <strong>Máx. Jogos por Dia</strong> + <strong>Horários</strong> continuam valendo dentro de cada rodada personalizada.</span>
@@ -608,23 +661,6 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 					</button>
 				</div>
 			</div>
-
-			<?php if ($totalJogosGerados > 0): ?>
-			<div class="datas-rodadas-reaplicar-box">
-				<div class="datas-rodadas-reaplicar-info">
-					<strong>Tabela já gerada:</strong> <?php echo $totalJogosPendentes; ?> jogo(s) pendente(s) serão atualizados com as novas datas.
-					<?php if ($totalJogosSimulados > 0): ?>
-						<span>(<?php echo $totalJogosSimulados; ?> jogo(s) já simulado(s) permanecerão intactos.)</span>
-					<?php else: ?>
-						<span>(Jogos já simulados nunca são alterados.)</span>
-					<?php endif; ?>
-				</div>
-				<button type="button" id="btn_reaplicar_datas_jogos" class="btn-calendario-acao btn-calendario-apply">
-					<span class="material-symbols-outlined" style="font-size: 1rem;">event_available</span>
-					Aplicar nos jogos já gerados
-				</button>
-			</div>
-			<?php endif; ?>
 
 			<div id="lista_datas_rodadas" class="datas-rodadas-list"></div>
 		</div>
@@ -1312,7 +1348,7 @@ $(document).ready(function($){
 	// --- Gerenciador de Datas Individuais por Rodada / Fase (Estilo Scheduler) ---
 	window.datasRodadasState = <?php echo json_encode($datasRodadasCfg); ?>;
 	if (!window.datasRodadasState || typeof window.datasRodadasState !== 'object') {
-		window.datasRodadasState = { modo: 'automatico', rodadas: {}, fases: {} };
+		window.datasRodadasState = { modo: 'automatico', rodadas: {}, fases: {}, bloqueios: [] };
 	}
 	if (!window.datasRodadasState.rodadas || Array.isArray(window.datasRodadasState.rodadas)) {
 		window.datasRodadasState.rodadas = {};
@@ -1320,6 +1356,141 @@ $(document).ready(function($){
 	if (!window.datasRodadasState.fases || Array.isArray(window.datasRodadasState.fases)) {
 		window.datasRodadasState.fases = {};
 	}
+	if (!Array.isArray(window.datasRodadasState.bloqueios)) {
+		window.datasRodadasState.bloqueios = [];
+	}
+
+	function isDateBlockedClient(ymd) {
+		if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+		let blqs = (window.datasRodadasState && Array.isArray(window.datasRodadasState.bloqueios)) ? window.datasRodadasState.bloqueios : [];
+		for (let i = 0; i < blqs.length; i++) {
+			let b = blqs[i];
+			if (!b || !b.inicio) continue;
+			let fim = b.fim || b.inicio;
+			if (ymd >= b.inicio && ymd <= fim) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	function formatBrYmd(ymd) {
+		if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd || '';
+		let p = ymd.split('-');
+		return p[2] + '/' + p[1] + '/' + p[0];
+	}
+
+	function getCalendarBaseYear() {
+		let rawStart = $("#input_datainicial").val();
+		if (rawStart && /^(\d{4})-\d{2}-\d{2}$/.test(rawStart)) {
+			return parseInt(rawStart.substring(0, 4), 10);
+		}
+		return <?php echo (is_numeric($ano_competicao) && intval($ano_competicao) >= 1900) ? intval($ano_competicao) : intval(date('Y')); ?>;
+	}
+
+	function renderDatasBloqueadas() {
+		let $list = $("#lista_datas_bloqueadas");
+		let blqs = (window.datasRodadasState && Array.isArray(window.datasRodadasState.bloqueios)) ? window.datasRodadasState.bloqueios : [];
+		$list.empty();
+		$("#contador_datas_bloqueadas").text(blqs.length + " bloqueio(s)");
+
+		if (blqs.length === 0) {
+			$list.append('<span class="bloqueio-empty">Nenhuma data bloqueada. Use os atalhos acima ou adicione feriados/recessos manualmente.</span>');
+			return;
+		}
+
+		blqs.forEach(function(b, idx){
+			let textData = (!b.fim || b.fim === b.inicio)
+				? formatBrYmd(b.inicio)
+				: (formatBrYmd(b.inicio) + ' a ' + formatBrYmd(b.fim));
+			let $chip = $('<div class="bloqueio-chip"></div>');
+			$chip.append($('<span class="bloqueio-chip-datas"></span>').text(textData));
+			if (b.label) {
+				$chip.append($('<span class="bloqueio-chip-label"></span>').text(b.label));
+			}
+			let $btnRem = $('<button type="button" class="btn-remover-bloqueio" title="Remover bloqueio"><span class="material-symbols-outlined" style="font-size: 1rem;">close</span></button>').attr('data-idx', idx);
+			$chip.append($btnRem);
+			$list.append($chip);
+		});
+	}
+
+	function addBlockedRange(inicio, fim, label) {
+		if (!inicio || !/^\d{4}-\d{2}-\d{2}$/.test(inicio)) {
+			alert("Informe uma data de início válida para o bloqueio.");
+			return false;
+		}
+		let end = (fim && /^\d{4}-\d{2}-\d{2}$/.test(fim)) ? fim : inicio;
+		let start = inicio;
+		if (end < start) {
+			let tmp = start;
+			start = end;
+			end = tmp;
+		}
+		let cleanLabel = (label || '').trim().substring(0, 60);
+
+		let blqs = window.datasRodadasState.bloqueios;
+		let found = false;
+		for (let i = 0; i < blqs.length; i++) {
+			if (blqs[i].inicio === start && (blqs[i].fim || blqs[i].inicio) === end) {
+				if (!blqs[i].label && cleanLabel) {
+					blqs[i].label = cleanLabel;
+				}
+				found = true;
+				break;
+			}
+		}
+		if (!found) {
+			blqs.push({ inicio: start, fim: end, label: cleanLabel });
+			blqs.sort(function(a, b){
+				if (a.inicio !== b.inicio) return a.inicio < b.inicio ? -1 : 1;
+				let fa = a.fim || a.inicio;
+				let fb = b.fim || b.inicio;
+				return fa < fb ? -1 : (fa > fb ? 1 : 0);
+			});
+		}
+
+		renderDatasBloqueadas();
+		if (($('input[name="input_modo_calendario"]:checked').val() || 'automatico') === 'personalizado') {
+			renderDatasRodadas();
+		}
+		return true;
+	}
+
+	$("#btn_add_bloqueio").on("click", function(){
+		let inicio = $("#bloqueio_inicio").val();
+		let fim = $("#bloqueio_fim").val();
+		let label = $("#bloqueio_label").val();
+		if (addBlockedRange(inicio, fim, label)) {
+			$("#bloqueio_inicio").val('');
+			$("#bloqueio_fim").val('');
+			$("#bloqueio_label").val('');
+		}
+	});
+
+	$("#btn_preset_natal").on("click", function(){
+		let y = getCalendarBaseYear();
+		addBlockedRange(y + "-12-24", y + "-12-26", "Natal");
+	});
+
+	$("#btn_preset_anonovo").on("click", function(){
+		let y = getCalendarBaseYear();
+		addBlockedRange(y + "-12-31", (y + 1) + "-01-02", "Ano Novo");
+	});
+
+	$("#btn_preset_recesso").on("click", function(){
+		let y = getCalendarBaseYear();
+		addBlockedRange(y + "-12-23", (y + 1) + "-01-02", "Recesso Fim de Ano");
+	});
+
+	$(document).on("click", ".btn-remover-bloqueio", function(){
+		let idx = parseInt($(this).attr("data-idx"), 10);
+		if (isNaN(idx) || idx < 0 || idx >= window.datasRodadasState.bloqueios.length) return;
+		window.datasRodadasState.bloqueios.splice(idx, 1);
+		renderDatasBloqueadas();
+		if (($('input[name="input_modo_calendario"]:checked').val() || 'automatico') === 'personalizado') {
+			renderDatasRodadas();
+		}
+	});
 
 	function parseYmdUtc(ymd) {
 		if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
@@ -1371,11 +1542,15 @@ $(document).ready(function($){
 		if (!inclusive) {
 			dt.setUTCDate(dt.getUTCDate() + 1);
 		}
-		if (!allowedDays || allowedDays.length === 0) {
+		let hasAllowed = (allowedDays && allowedDays.length > 0);
+		let hasBlocks = (window.datasRodadasState && Array.isArray(window.datasRodadasState.bloqueios) && window.datasRodadasState.bloqueios.length > 0);
+		if (!hasAllowed && !hasBlocks) {
 			return dt;
 		}
-		for (let i = 0; i < 30; i++) {
-			if (allowedDays.indexOf(dt.getUTCDay()) !== -1) {
+		for (let i = 0; i < 366; i++) {
+			let weekdayOk = !hasAllowed || (allowedDays.indexOf(dt.getUTCDay()) !== -1);
+			let notBlocked = !isDateBlockedClient(formatYmdUtc(dt));
+			if (weekdayOk && notBlocked) {
 				return dt;
 			}
 			dt.setUTCDate(dt.getUTCDate() + 1);
@@ -1512,6 +1687,7 @@ $(document).ready(function($){
 			if (val) definedCount++;
 
 			let isOutOfOrder = (val !== '' && prevValidDate !== '' && val < prevValidDate);
+			let isBlocked = (val !== '' && isDateBlockedClient(val));
 			if (val !== '') {
 				prevValidDate = val;
 			}
@@ -1520,7 +1696,7 @@ $(document).ready(function($){
 				.attr('data-idx', idx)
 				.attr('data-tipo', item.tipo)
 				.attr('data-chave', item.chave);
-			if (isOutOfOrder) {
+			if (isOutOfOrder || isBlocked) {
 				$row.addClass('has-warning');
 			}
 
@@ -1543,6 +1719,10 @@ $(document).ready(function($){
 			if (isOutOfOrder) {
 				let $warn = $('<span class="data-rodada-alerta"><span class="material-symbols-outlined" style="font-size:0.95rem;">warning</span> Anterior à rodada prévia</span>');
 				$controls.append($warn);
+			}
+			if (isBlocked) {
+				let $warnBlk = $('<span class="data-rodada-alerta"><span class="material-symbols-outlined" style="font-size:0.95rem;">event_busy</span> Cai em data bloqueada</span>');
+				$controls.append($warnBlk);
 			}
 
 			if (idx < items.length - 1) {
@@ -1698,7 +1878,8 @@ $(document).ready(function($){
 		let payloadDatas = {
 			modo: $('input[name="input_modo_calendario"]:checked').val() || 'automatico',
 			rodadas: window.datasRodadasState.rodadas || {},
-			fases: window.datasRodadasState.fases || {}
+			fases: window.datasRodadasState.fases || {},
+			bloqueios: Array.isArray(window.datasRodadasState.bloqueios) ? window.datasRodadasState.bloqueios : []
 		};
 
 		let $btn = $(this);
@@ -1731,6 +1912,7 @@ $(document).ready(function($){
 		});
 	});
 
+	renderDatasBloqueadas();
 	if (($('input[name="input_modo_calendario"]:checked').val() || 'automatico') === 'personalizado') {
 		renderDatasRodadas();
 	}
@@ -1881,7 +2063,8 @@ $(document).ready(function($){
 		let datasRodadasPayload = {
 			modo: $('input[name="input_modo_calendario"]:checked').val() || 'automatico',
 			rodadas: (window.datasRodadasState && window.datasRodadasState.rodadas) ? window.datasRodadasState.rodadas : {},
-			fases: (window.datasRodadasState && window.datasRodadasState.fases) ? window.datasRodadasState.fases : {}
+			fases: (window.datasRodadasState && window.datasRodadasState.fases) ? window.datasRodadasState.fases : {},
+			bloqueios: (window.datasRodadasState && Array.isArray(window.datasRodadasState.bloqueios)) ? window.datasRodadasState.bloqueios : []
 		};
 		formData.append('datas_rodadas', JSON.stringify(datasRodadasPayload));
 

@@ -721,4 +721,280 @@ tr.bye-row:hover {
   display: inline-block;
 }
 
+/* Botão Remarcar Data em Lote na Toolbar */
+#remarcar_data_lote {
+  border: none !important;
+  color: #ffffff !important;
+  border-radius: 8px !important;
+  padding: 6px 14px !important;
+  font-weight: 600 !important;
+  font-family: 'Outfit', sans-serif !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  transition: all 0.2s ease !important;
+  margin: 0 !important;
+  cursor: pointer !important;
+  height: 32px !important;
+  box-sizing: border-box !important;
+  line-height: 1 !important;
+  width: auto !important;
+  max-width: fit-content !important;
+  flex-shrink: 0 !important;
+  background: #d97706 !important;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.25) !important;
+}
+
+#remarcar_data_lote:hover {
+  background: #b45309 !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.35) !important;
+}
+
+/* Modal Remarcar Data em Lote */
+#modalRemarcarData {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(9, 13, 22, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 9999;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.modal-remarcar-card {
+  background: rgba(255, 255, 255, 0.98);
+  border-radius: 18px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+  max-width: 520px;
+  width: 100%;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.modal-remarcar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  padding-bottom: 10px;
+}
+
+.modal-remarcar-header h3 {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.2rem;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-remarcar-header h3 .material-symbols-outlined {
+  color: #d97706;
+}
+
+.modal-remarcar-close {
+  cursor: pointer;
+  color: #64748b;
+  font-size: 1.4rem;
+}
+
+.modal-remarcar-desc {
+  font-size: 0.85rem;
+  color: #64748b;
+  margin: 0 0 14px 0;
+  line-height: 1.45;
+}
+
+.lote-field {
+  margin-bottom: 14px;
+}
+
+.lote-field label {
+  display: block;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 6px;
+}
+
+.lote-field select,
+.lote-field input[type="date"],
+.lote-field input[type="time"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.88rem;
+  color: #0f172a;
+  outline: none;
+}
+
+.lote-field select:focus,
+.lote-field input[type="date"]:focus,
+.lote-field input[type="time"]:focus {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+}
+
+.lote-field-hint {
+  display: block;
+  font-size: 0.76rem;
+  color: #64748b;
+  margin-top: 4px;
+}
+
+.lote-shift-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.lote-shift-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: auto !important;
+  max-width: fit-content !important;
+  flex-shrink: 0 !important;
+  padding: 4px 10px !important;
+  border-radius: 999px !important;
+  border: 1px solid rgba(2, 132, 199, 0.3) !important;
+  background: rgba(2, 132, 199, 0.08) !important;
+  color: #0284c7 !important;
+  font-family: 'Outfit', sans-serif !important;
+  font-size: 0.76rem !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  margin: 0 !important;
+  transition: background 0.15s ease, color 0.15s ease !important;
+}
+
+.lote-shift-btn:hover {
+  background: #0284c7 !important;
+  color: #ffffff !important;
+}
+
+.lote-checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: #334155;
+  line-height: 1.35;
+}
+
+.lote-checkbox-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: #0284c7;
+  flex-shrink: 0;
+}
+
+.lote-preview-box {
+  background: rgba(2, 132, 199, 0.07);
+  border: 1px solid rgba(2, 132, 199, 0.25);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.82rem;
+  color: #0369a1;
+  line-height: 1.45;
+  margin-top: 6px;
+}
+
+.lote-preview-warn {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.15);
+  color: #b45309;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modal-remarcar-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.btn-remarcar-cancelar {
+  width: auto !important;
+  max-width: fit-content !important;
+  flex-shrink: 0 !important;
+  padding: 8px 16px !important;
+  background: #f1f5f9 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
+  font-family: 'Outfit', sans-serif !important;
+  font-weight: 600 !important;
+  font-size: 0.85rem !important;
+  color: #475569 !important;
+  cursor: pointer !important;
+}
+
+.btn-remarcar-confirmar {
+  width: auto !important;
+  max-width: fit-content !important;
+  flex-shrink: 0 !important;
+  padding: 8px 18px !important;
+  background: #d97706 !important;
+  border: none !important;
+  border-radius: 8px !important;
+  font-family: 'Outfit', sans-serif !important;
+  font-weight: 600 !important;
+  font-size: 0.85rem !important;
+  color: #ffffff !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+.btn-remarcar-confirmar:hover {
+  background: #b45309 !important;
+}
+
+@media (max-width: 768px) {
+  .modal-remarcar-card {
+    padding: 18px;
+  }
+
+  .btn-remarcar-cancelar,
+  .btn-remarcar-confirmar,
+  .lote-shift-btn {
+    width: auto !important;
+    max-width: fit-content !important;
+  }
+}
+
 

@@ -34,7 +34,8 @@ if (!function_exists('normalizarDatasRodadas')) {
         $result = [
             'modo' => 'automatico',
             'rodadas' => [],
-            'fases' => []
+            'fases' => [],
+            'bloqueios' => []
         ];
 
         if (empty($raw)) {
@@ -76,7 +77,95 @@ if (!function_exists('normalizarDatasRodadas')) {
             }
         }
 
+        if (isset($data['bloqueios']) && is_array($data['bloqueios'])) {
+            $dedup = [];
+            foreach ($data['bloqueios'] as $item) {
+                $inicio = '';
+                $fim = '';
+                $label = '';
+
+                if (is_string($item)) {
+                    $inicio = trim($item);
+                    $fim = $inicio;
+                } elseif (is_array($item)) {
+                    $inicio = isset($item['inicio']) ? trim((string)$item['inicio']) : '';
+                    $fim = isset($item['fim']) ? trim((string)$item['fim']) : '';
+                    $label = isset($item['label']) ? trim(strip_tags((string)$item['label'])) : '';
+                } else {
+                    continue;
+                }
+
+                if ($fim === '') {
+                    $fim = $inicio;
+                }
+                if (!isValidCalendarDateYmd($inicio) || !isValidCalendarDateYmd($fim)) {
+                    continue;
+                }
+                if ($fim < $inicio) {
+                    $tmp = $inicio;
+                    $inicio = $fim;
+                    $fim = $tmp;
+                }
+                if ($label !== '') {
+                    $label = function_exists('mb_substr') ? mb_substr($label, 0, 60, 'UTF-8') : substr($label, 0, 60);
+                }
+
+                $dedupKey = $inicio . '|' . $fim;
+                if (!isset($dedup[$dedupKey])) {
+                    $dedup[$dedupKey] = [
+                        'inicio' => $inicio,
+                        'fim' => $fim,
+                        'label' => $label
+                    ];
+                } elseif ($dedup[$dedupKey]['label'] === '' && $label !== '') {
+                    $dedup[$dedupKey]['label'] = $label;
+                }
+            }
+
+            if (!empty($dedup)) {
+                $bloqueiosList = array_values($dedup);
+                usort($bloqueiosList, function($a, $b) {
+                    $cmpInicio = strcmp($a['inicio'], $b['inicio']);
+                    if ($cmpInicio !== 0) {
+                        return $cmpInicio;
+                    }
+                    return strcmp($a['fim'], $b['fim']);
+                });
+                $result['bloqueios'] = $bloqueiosList;
+            }
+        }
+
         return $result;
+    }
+}
+
+if (!function_exists('isDateBlockedYmd')) {
+    /**
+     * Verifica se uma data (YYYY-MM-DD ou YYYY-MM-DD HH:MM:SS) cai dentro de algum intervalo bloqueado.
+     *
+     * @param string $ymd
+     * @param array $bloqueios
+     * @return bool
+     */
+    function isDateBlockedYmd($ymd, $bloqueios) {
+        if (!is_string($ymd) || empty($bloqueios) || !is_array($bloqueios)) {
+            return false;
+        }
+        $dateOnly = substr(trim($ymd), 0, 10);
+        if (!isValidCalendarDateYmd($dateOnly)) {
+            return false;
+        }
+        foreach ($bloqueios as $b) {
+            if (!is_array($b) || empty($b['inicio'])) {
+                continue;
+            }
+            $inicio = $b['inicio'];
+            $fim = !empty($b['fim']) ? $b['fim'] : $inicio;
+            if ($dateOnly >= $inicio && $dateOnly <= $fim) {
+                return true;
+            }
+        }
+        return false;
     }
 }
 
@@ -96,6 +185,7 @@ if (!class_exists('CompetitionMatchScheduler')) {
         private $customMode = false;
         private $customRodadas = [];
         private $customFases = [];
+        private $blockedRanges = [];
         private $hasStarted = false;
 
         private $currentDayTimestamp;
@@ -152,6 +242,7 @@ if (!class_exists('CompetitionMatchScheduler')) {
             $this->customMode = ($customCfg['modo'] === 'personalizado');
             $this->customRodadas = $customCfg['rodadas'];
             $this->customFases = $customCfg['fases'];
+            $this->blockedRanges = isset($customCfg['bloqueios']) ? $customCfg['bloqueios'] : [];
 
             // Posicionar na primeira data válida
             $startTs = strtotime($this->startDate . " 00:00:00");
@@ -159,6 +250,14 @@ if (!class_exists('CompetitionMatchScheduler')) {
             $this->gamesScheduledToday = 0;
             $this->timeIndexToday = 0;
             $this->hasStarted = false;
+        }
+
+        public function getBlockedRanges() {
+            return $this->blockedRanges;
+        }
+
+        private function isBlockedTimestamp($ts) {
+            return isDateBlockedYmd(date("Y-m-d", $ts), $this->blockedRanges);
         }
 
         public function isCustomMode() {
@@ -209,13 +308,15 @@ if (!class_exists('CompetitionMatchScheduler')) {
 
         private function findNextValidDay($fromTimestamp, $inclusive = false) {
             $ts = $inclusive ? $fromTimestamp : strtotime("+1 day", $fromTimestamp);
-            if (empty($this->allowedDaysOfWeek)) {
+            if (empty($this->allowedDaysOfWeek) && empty($this->blockedRanges)) {
                 return $ts;
             }
 
-            for ($i = 0; $i < 30; $i++) {
+            for ($i = 0; $i < 366; $i++) {
                 $w = intval(date('w', $ts));
-                if (in_array($w, $this->allowedDaysOfWeek, true)) {
+                $weekdayOk = empty($this->allowedDaysOfWeek) || in_array($w, $this->allowedDaysOfWeek, true);
+                $notBlocked = !$this->isBlockedTimestamp($ts);
+                if ($weekdayOk && $notBlocked) {
                     return $ts;
                 }
                 $ts = strtotime("+1 day", $ts);

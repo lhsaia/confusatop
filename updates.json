@@ -14,6 +14,11 @@
       "items": [
         {
           "badge": "new",
+          "title": "Datas Bloqueadas e Remarcação em Lote",
+          "desc": "Adicionado suporte a datas bloqueadas/feriados no calendário das competições (pula Natal, Ano Novo e recessos automaticamente) e ferramenta na Lista de Jogos para remarcar todos os jogos de uma data de uma vez, com opção de efeito cascata."
+        },
+        {
+          "badge": "new",
           "title": "Override manual de país ativo/inativo",
           "desc": "Na página Meus Países, o status ativo/inativo agora aceita Auto (Ranking), Ativo (Manual) ou Inativo (Manual), preservando o cálculo automático do ranking para países sem override."
         },

@@ -47,6 +47,8 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 	$datasRodadasCfg = normalizarDatasRodadas(isset($options['datas_rodadas']) ? $options['datas_rodadas'] : null);
 	$usaDatasPersonalizadas = ($datasRodadasCfg['modo'] === 'personalizado');
 	$qtdDatasDefinidas = count($datasRodadasCfg['rodadas']) + count($datasRodadasCfg['fases']);
+	$datasBloqueadasCfg = isset($datasRodadasCfg['bloqueios']) ? $datasRodadasCfg['bloqueios'] : [];
+	$qtdBloqueios = count($datasBloqueadasCfg);
 	$compInfo = $competicao->readInfo($idCompeticao);
 	$donoCompeticao = isset($compInfo['dono']) ? (int)$compInfo['dono'] : 0;
 	$tipoCompeticao = isset($options['tipocompeticao']) ? (int)$options['tipocompeticao'] : 0;
@@ -455,6 +457,7 @@ $(document).ready(function($){
 	 var tipoPreliminar = <?php echo isset($options['tipo_preliminar']) ? (int)$options['tipo_preliminar'] : 1; ?>;
 	 var finalUnica = <?php echo isset($options['finalunica']) ? (int)$options['finalunica'] : 0; ?>;
 	 var turnosPontosCorridos = <?php echo isset($options['turnos_pontos_corridos']) ? (int)$options['turnos_pontos_corridos'] : 1; ?>;
+	 var datasBloqueadasComp = <?php echo json_encode($datasBloqueadasCfg); ?>;
 
 	 var codigo_competicao = '<?php echo $idCompeticao ?>';
 	 var currentYearMin = '<?php echo date('Y'); ?>-01-01';
@@ -472,12 +475,239 @@ $(document).ready(function($){
 	btnHtml += '<div id="exportar_notas" title="Exportar notas (médias) dos jogadores para Excel"><span class="material-symbols-outlined">grade</span><span class="btn-text">Exportar Notas</span></div>';
 	btnHtml += '<div id="importar_excel"><span class="material-symbols-outlined">upload</span><span class="btn-text">Importar Excel</span></div>';
 	if (admin == "true") {
+		btnHtml += '<div id="remarcar_data_lote" title="Remarcar todos os jogos de uma data em lote"><span class="material-symbols-outlined">edit_calendar</span><span class="btn-text">Remarcar Data</span></div>';
 		btnHtml += '<div id="baixar_sumulas_pack" title="Baixar pacote (.zip) com as súmulas (.hyl e .hyj)"><span class="material-symbols-outlined">folder_zip</span><span class="btn-text">Baixar Súmulas</span></div>';
 	}
 	$("#toolbar").html(btnHtml);
 
 	$(document).on('click', '#baixar_sumulas_pack', function(){
 		window.location.href = 'baixar_pacote_sumulas.php?id=' + codigo_competicao;
+	});
+
+	function isDateBlockedLote(ymd) {
+		if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return false;
+		if (!Array.isArray(datasBloqueadasComp)) return false;
+		for (let i = 0; i < datasBloqueadasComp.length; i++) {
+			let b = datasBloqueadasComp[i];
+			if (!b || !b.inicio) continue;
+			let fim = b.fim || b.inicio;
+			if (ymd >= b.inicio && ymd <= fim) return true;
+		}
+		return false;
+	}
+
+	function parseLoteYmdUtc(ymd) {
+		if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
+		let p = ymd.split('-');
+		let dt = new Date(Date.UTC(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10)));
+		return isNaN(dt.getTime()) ? null : dt;
+	}
+
+	function formatBrDateWithWeekday(ymd) {
+		let dt = parseLoteYmdUtc(ymd);
+		if (!dt) return ymd || '';
+		const dias = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+		let p = ymd.split('-');
+		return p[2] + '/' + p[1] + '/' + p[0] + ' (' + dias[dt.getUTCDay()] + ')';
+	}
+
+	function addDaysLoteYmd(ymd, days) {
+		let dt = parseLoteYmdUtc(ymd);
+		if (!dt) return '';
+		dt.setUTCDate(dt.getUTCDate() + days);
+		let y = dt.getUTCFullYear();
+		let m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+		let d = String(dt.getUTCDate()).padStart(2, '0');
+		return y + '-' + m + '-' + d;
+	}
+
+	function diffDaysLoteYmd(a, b) {
+		let dtA = parseLoteYmdUtc(a);
+		let dtB = parseLoteYmdUtc(b);
+		if (!dtA || !dtB) return 0;
+		return Math.round((dtB.getTime() - dtA.getTime()) / 86400000);
+	}
+
+	function getPendingDateStatsLote() {
+		let counts = {};
+		if (Array.isArray(localData)) {
+			localData.forEach(function(m){
+				if (!m || m.is_bye) return;
+				if (parseInt(m.status, 10) !== 0) return;
+				let raw = m.data ? String(m.data).trim() : '';
+				let ymd = raw.substring(0, 10);
+				if (/^\d{4}-\d{2}-\d{2}$/.test(ymd)) {
+					counts[ymd] = (counts[ymd] || 0) + 1;
+				}
+			});
+		}
+		return counts;
+	}
+
+	function updateLotePreview() {
+		let $box = $('#lote_preview_box');
+		let origem = $('#lote_data_origem').val() || '';
+		let nova = $('#lote_nova_data').val() || '';
+		let cascata = $('#lote_deslocar_posteriores').is(':checked');
+		let novoHor = ($('#lote_novo_horario').val() || '').trim();
+		let counts = getPendingDateStatsLote();
+
+		if (!origem) {
+			$box.html('Selecione uma data de origem.');
+			return;
+		}
+
+		let directMatches = counts[origem] || 0;
+		let totalMatches = 0;
+		let posteriorDates = 0;
+		Object.keys(counts).forEach(function(d){
+			if (d === origem) {
+				totalMatches += counts[d];
+			} else if (cascata && d > origem) {
+				totalMatches += counts[d];
+				posteriorDates++;
+			}
+		});
+
+		let delta = nova ? diffDaysLoteYmd(origem, nova) : 0;
+		let deltaText = delta === 0
+			? 'mesma data'
+			: ((delta > 0 ? '+' : '') + delta + ' dia(s)');
+
+		let html = '<strong>' + totalMatches + ' jogo(s) pendente(s)</strong> serão remarcados';
+		if (cascata) {
+			html += ' (' + directMatches + ' na data selecionada + ' + (totalMatches - directMatches) + ' em ' + posteriorDates + ' data(s) posterior(es), deslocamento de <strong>' + deltaText + '</strong>).';
+		} else {
+			html += ' da data <strong>' + formatBrDateWithWeekday(origem) + '</strong> para <strong>' + (nova ? formatBrDateWithWeekday(nova) : '--') + '</strong> (' + deltaText + ').';
+		}
+		if (novoHor) {
+			html += ' Horário será alterado para <strong>' + novoHor + '</strong>.';
+		} else {
+			html += ' Horários originais preservados.';
+		}
+
+		if (nova && isDateBlockedLote(nova)) {
+			html += '<div class="lote-preview-warn"><span class="material-symbols-outlined" style="font-size:1rem;">warning</span> Atenção: a nova data escolhida cai em um período bloqueado/feriado configurado nas Opções.</div>';
+		}
+
+		$box.html(html);
+	}
+
+	$(document).on('click', '#remarcar_data_lote', function(){
+		let counts = getPendingDateStatsLote();
+		let dates = Object.keys(counts).sort();
+		if (dates.length === 0) {
+			alert('Não há jogos pendentes agendados para remarcar.');
+			return;
+		}
+
+		let $sel = $('#lote_data_origem');
+		$sel.empty();
+		let firstBlockedDate = '';
+		dates.forEach(function(d){
+			let blocked = isDateBlockedLote(d);
+			if (blocked && !firstBlockedDate) {
+				firstBlockedDate = d;
+			}
+			let label = formatBrDateWithWeekday(d) + ' — ' + counts[d] + ' jogo(s)' + (blocked ? ' [Feriado/Bloqueada]' : '');
+			$sel.append($('<option></option>').val(d).text(label));
+		});
+
+		let initialDate = firstBlockedDate || dates[0];
+		$sel.val(initialDate);
+		$('#lote_nova_data').val(initialDate);
+		$('#lote_novo_horario').val('');
+		$('#lote_deslocar_posteriores').prop('checked', false);
+
+		if (Array.isArray(datasBloqueadasComp) && datasBloqueadasComp.length > 0) {
+			$('#wrapper_lote_pular_bloqueios').show();
+			$('#lote_pular_bloqueios').prop('checked', true);
+		} else {
+			$('#wrapper_lote_pular_bloqueios').hide();
+		}
+
+		updateLotePreview();
+		$('#modalRemarcarData').css('display', 'flex').hide().fadeIn(200);
+	});
+
+	$(document).on('click', '#btn-fechar-modal-remarcar, #btn-cancelar-remarcar', function(){
+		$('#modalRemarcarData').fadeOut(200);
+	});
+
+	$(document).on('change', '#lote_data_origem', function(){
+		let d = $(this).val();
+		if (d) {
+			$('#lote_nova_data').val(d);
+		}
+		updateLotePreview();
+	});
+
+	$(document).on('change input', '#lote_nova_data, #lote_deslocar_posteriores, #lote_pular_bloqueios, #lote_novo_horario', function(){
+		updateLotePreview();
+	});
+
+	$(document).on('click', '.lote-shift-btn', function(){
+		let days = parseInt($(this).attr('data-days'), 10);
+		if (isNaN(days) || days === 0) return;
+		let base = $('#lote_nova_data').val() || $('#lote_data_origem').val();
+		if (!base) return;
+		let shifted = addDaysLoteYmd(base, days);
+		if (shifted) {
+			$('#lote_nova_data').val(shifted);
+			updateLotePreview();
+		}
+	});
+
+	$(document).on('click', '#btn-confirmar-remarcar-lote', function(){
+		let dataOrigem = $('#lote_data_origem').val() || '';
+		let novaData = $('#lote_nova_data').val() || '';
+		let cascata = $('#lote_deslocar_posteriores').is(':checked') ? 1 : 0;
+		let pularBloqueios = $('#lote_pular_bloqueios').is(':checked') ? 1 : 0;
+		let novoHorario = ($('#lote_novo_horario').val() || '').trim();
+
+		if (!dataOrigem || !novaData) {
+			alert('Selecione a data original e informe a nova data.');
+			return;
+		}
+		if (dataOrigem === novaData && novoHorario === '') {
+			alert('Informe uma nova data diferente da data original ou um novo horário.');
+			return;
+		}
+
+		let summaryText = $('#lote_preview_box').text().trim();
+		if (!confirm('Confirmar remarcação em lote?\n\n' + summaryText + '\n\nJogos já simulados não serão alterados.')) {
+			return;
+		}
+
+		$('#modalRemarcarData').hide();
+		showLoading();
+
+		$.ajax({
+			url: 'remarcar_data_lote.php',
+			method: 'POST',
+			dataType: 'json',
+			data: {
+				id_competicao: codigo_competicao,
+				data_origem: dataOrigem,
+				nova_data: novaData,
+				deslocar_posteriores: cascata,
+				pular_bloqueios: pularBloqueios,
+				novo_horario: novoHorario
+			},
+			success: function(res){
+				hideLoading();
+				if (res && res.success) {
+					alert('Remarcação concluída!\nJogos atualizados: ' + (res.atualizados || 0) + '\nJogos simulados preservados: ' + (res.simulados_preservados || 0));
+					load_data();
+				} else {
+					alert('Não foi possível remarcar os jogos: ' + ((res && res.error) ? res.error : 'Erro desconhecido.'));
+				}
+			},
+			error: function(xhr, status, error){
+				hideLoading();
+				alert('Erro de comunicação ao remarcar jogos: ' + error);
+			}
+		});
 	});
 
 	$(document).on('click', '#exportar_excel', function(){
@@ -1518,6 +1748,16 @@ $(document).ready(function($){
             </div>
             <?php endif; ?>
 
+            <?php if ($qtdBloqueios > 0): ?>
+            <div style="display:flex; align-items:flex-start; gap:10px; background:rgba(245, 158, 11, 0.1); border:1px solid rgba(217, 119, 6, 0.3); border-radius:10px; padding:10px 12px; margin-bottom:16px; font-size:0.82rem; color:#b45309; line-height:1.4;">
+                <span class="material-symbols-outlined" style="font-size:1.25rem; flex-shrink:0; margin-top:1px;">event_busy</span>
+                <div>
+                    <strong><?php echo $qtdBloqueios; ?> período(s) bloqueado(s)/feriado(s) ativo(s)</strong>. O agendador automático pulará essas datas ao gerar a tabela.
+                    <a href="opcoes.php?id=<?php echo intval($idCompeticao); ?>" style="color:#b45309; font-weight:700; text-decoration:underline; margin-left:4px;">Gerenciar em Opções</a>
+                </div>
+            </div>
+            <?php endif; ?>
+
             <div style="display:flex; flex-direction:column; gap:12px; margin-bottom:20px;">
                 <label style="display:flex; align-items:flex-start; gap:10px; background:#f8fafc; padding:12px 14px; border-radius:10px; border:1px solid #e2e8f0; cursor:pointer;">
                     <input type="radio" name="modo_geracao_tabela" value="normal" checked style="margin-top:3px; accent-color:#0284c7;"/>
@@ -1555,6 +1795,67 @@ $(document).ready(function($){
                 <button type="button" id="btn-confirmar-gerar-tabela" style="padding:8px 20px; background:#0284c7; border:none; border-radius:8px; font-weight:600; font-size:0.85rem; color:#fff; cursor:pointer; display:flex; align-items:center; gap:6px;">
                     <span class="material-symbols-outlined" style="font-size:1.1rem;">check_circle</span>
                     Confirmar Geração
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Remarcação de Jogos por Data (Em Lote) -->
+    <div id="modalRemarcarData">
+        <div class="modal-remarcar-card">
+            <div class="modal-remarcar-header">
+                <h3>
+                    <span class="material-symbols-outlined">edit_calendar</span>
+                    Remarcar Jogos por Data
+                </h3>
+                <span id="btn-fechar-modal-remarcar" class="material-symbols-outlined modal-remarcar-close">close</span>
+            </div>
+
+            <p class="modal-remarcar-desc">
+                Mova todos os jogos pendentes de uma data para outro dia de uma só vez. Partidas já simuladas são preservadas intactas.
+            </p>
+
+            <div class="lote-field">
+                <label for="lote_data_origem">Data dos jogos (pendentes)</label>
+                <select id="lote_data_origem"></select>
+            </div>
+
+            <div class="lote-field">
+                <label for="lote_nova_data">Nova data</label>
+                <input type="date" id="lote_nova_data"/>
+                <div class="lote-shift-chips">
+                    <button type="button" class="lote-shift-btn" data-days="-7">-7 dias</button>
+                    <button type="button" class="lote-shift-btn" data-days="-1">-1 dia</button>
+                    <button type="button" class="lote-shift-btn" data-days="1">+1 dia</button>
+                    <button type="button" class="lote-shift-btn" data-days="2">+2 dias</button>
+                    <button type="button" class="lote-shift-btn" data-days="3">+3 dias</button>
+                    <button type="button" class="lote-shift-btn" data-days="7">+7 dias</button>
+                </div>
+            </div>
+
+            <label class="lote-checkbox-row" for="lote_deslocar_posteriores">
+                <input type="checkbox" id="lote_deslocar_posteriores"/>
+                <span>Deslocar também todas as datas posteriores pelo mesmo intervalo (efeito cascata)</span>
+            </label>
+
+            <label class="lote-checkbox-row" id="wrapper_lote_pular_bloqueios" for="lote_pular_bloqueios" style="display:none;">
+                <input type="checkbox" id="lote_pular_bloqueios" checked/>
+                <span>Na cascata, pular datas bloqueadas/feriados configurados nas Opções</span>
+            </label>
+
+            <div class="lote-field">
+                <label for="lote_novo_horario">Alterar horário (opcional)</label>
+                <input type="time" id="lote_novo_horario"/>
+                <span class="lote-field-hint">Deixe em branco para manter o horário original de cada partida.</span>
+            </div>
+
+            <div id="lote_preview_box" class="lote-preview-box"></div>
+
+            <div class="modal-remarcar-actions">
+                <button type="button" id="btn-cancelar-remarcar" class="btn-remarcar-cancelar">Cancelar</button>
+                <button type="button" id="btn-confirmar-remarcar-lote" class="btn-remarcar-confirmar">
+                    <span class="material-symbols-outlined" style="font-size:1.1rem;">event_available</span>
+                    Aplicar Remarcação
                 </button>
             </div>
         </div>
