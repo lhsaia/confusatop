@@ -46,7 +46,7 @@ function aderencia_mapa_posicoes() {
         6  => ['sigla' => 'V',  'nome' => 'Volante',          'lado' => 'C', 'css' => 'posVolante',      'perfis' => ['Cabeça de Área', 'Volante de Raça', '2º Volante']],
         7  => ['sigla' => 'MD', 'nome' => 'Meia Direito',     'lado' => 'D', 'css' => 'posMD',           'perfis' => ['Meia Lateral', 'Carregador de Piano', 'Ala Ofensivo']],
         8  => ['sigla' => 'ME', 'nome' => 'Meia Esquerdo',    'lado' => 'E', 'css' => 'posME',           'perfis' => ['Meia Lateral', 'Carregador de Piano', 'Ala Ofensivo']],
-        9  => ['sigla' => 'M',  'nome' => 'Meia Central',     'lado' => 'C', 'css' => 'posMeia',         'perfis' => ['Meia Controlador', 'Carregador de Piano', '2º Volante']],
+        9  => ['sigla' => 'M',  'nome' => 'Meia Central',     'lado' => 'C', 'css' => 'posMeia',         'perfis' => ['Meia Controlador', 'Carregador de Piano', '2º Volante', 'Armador de Cadência', 'Armador Arisco']],
         10 => ['sigla' => 'PD', 'nome' => 'Ponta Direito',    'lado' => 'D', 'css' => 'posPD',           'perfis' => ['Ponta Fixo', 'Ponta Agudo', 'Atacante de Movimentação']],
         11 => ['sigla' => 'PE', 'nome' => 'Ponta Esquerdo',   'lado' => 'E', 'css' => 'posPE',           'perfis' => ['Ponta Fixo', 'Ponta Agudo', 'Atacante de Movimentação']],
         12 => ['sigla' => 'MA', 'nome' => 'Armador',          'lado' => 'C', 'css' => 'posArmador',      'perfis' => ['Armador de Cadência', 'Armador Arisco']],
@@ -109,11 +109,11 @@ function aderencia_perfis_extras() {
         ],
         [
             'nome' => 'Lateral Construtor',
-            'marcacao' => 5, 'desarme' => 6, 'visaoJogo' => 7, 'movimentacao' => 6,
-            'cruzamentos' => 5, 'cabeceamento' => 3, 'tecnica' => 6, 'controleBola' => 7,
+            'marcacao' => 6, 'desarme' => 6, 'visaoJogo' => 6, 'movimentacao' => 6,
+            'cruzamentos' => 6, 'cabeceamento' => 3, 'tecnica' => 5, 'controleBola' => 6,
             'finalizacao' => 4, 'faroGol' => 3, 'velocidade' => 4, 'forca' => 4,
             'reflexos' => 0, 'seguranca' => 0, 'saidas' => 0, 'jogoAereo' => 0, 'lancamentos' => 0, 'defesaPenaltis' => 0,
-            'soma' => 60
+            'soma' => 59
         ],
         [
             'nome' => 'Goleiro Líbero',
@@ -269,6 +269,55 @@ function aderencia_chamar_adjust($isGoleiro, $nivel, array $attrs) {
 }
 
 /**
+ * Correlação de Pearson sobre atributos normalizados pelo teto (5, 7 ou 10).
+ *
+ * @param array $a
+ * @param array $b
+ * @param bool $isGoleiro
+ * @return float
+ */
+function aderencia_correlacao_pearson(array $a, array $b, $isGoleiro) {
+    $keys = $isGoleiro ? aderencia_chaves_goleiro() : aderencia_chaves_linha();
+    $va = [];
+    $vb = [];
+
+    foreach ($keys as $k) {
+        if ($isGoleiro) {
+            $teto = 10.0;
+        } elseif ($k === 'velocidade' || $k === 'forca') {
+            $teto = 5.0;
+        } else {
+            $teto = 7.0;
+        }
+        $va[] = ((float)($a[$k] ?? 0.0)) / $teto;
+        $vb[] = ((float)($b[$k] ?? 0.0)) / $teto;
+    }
+
+    $n = count($va);
+    if ($n === 0) {
+        return 0.0;
+    }
+
+    $ma = array_sum($va) / $n;
+    $mb = array_sum($vb) / $n;
+    $num = 0.0;
+    $da = 0.0;
+    $db = 0.0;
+    for ($i = 0; $i < $n; $i++) {
+        $xa = $va[$i] - $ma;
+        $xb = $vb[$i] - $mb;
+        $num += $xa * $xb;
+        $da += $xa * $xa;
+        $db += $xb * $xb;
+    }
+
+    if ($da <= 1e-9 || $db <= 1e-9) {
+        return 0.0;
+    }
+    return $num / sqrt($da * $db);
+}
+
+/**
  * Calcula aderência entre StringPosicoes e atributos do jogador.
  *
  * @param array $attrsBrutos
@@ -314,14 +363,7 @@ function aderencia_avaliar(array $attrsBrutos, $stringPosicoes, array $perfisDb)
             $somaCat += $p[$k];
         }
         if ($somaCat > 0.0) {
-            $vec = [];
-            foreach ($keys as $k) {
-                $vec[$k] = $p[$k] / $somaCat;
-            }
-            $perfisCategoria[] = [
-                'nome' => $p['nome'],
-                'vec' => $vec,
-            ];
+            $perfisCategoria[] = $p;
         }
     }
 
@@ -343,29 +385,19 @@ function aderencia_avaliar(array $attrsBrutos, $stringPosicoes, array $perfisDb)
     }
 
     $attrsCat = aderencia_extrair_atributos($attrsBrutos, $isGoleiro);
-    $somaJogador = array_sum($attrsCat);
-    $vecJogador = [];
-    foreach ($keys as $k) {
-        $vecJogador[$k] = $somaJogador > 0 ? ($attrsCat[$k] / $somaJogador) : 0.0;
-    }
-
     $ranking = [];
     foreach ($perfisCategoria as $p) {
-        $dist = 0.0;
-        foreach ($keys as $k) {
-            $dist += abs($vecJogador[$k] - $p['vec'][$k]);
-        }
         $ranking[] = [
             'nome' => $p['nome'],
-            'dist' => $dist,
+            'r' => aderencia_correlacao_pearson($attrsCat, $p, $isGoleiro),
         ];
     }
 
     usort($ranking, function ($a, $b) {
-        return $a['dist'] <=> $b['dist'];
+        return $b['r'] <=> $a['r'];
     });
 
-    $melhorGlobal = $ranking[0] ?? ['nome' => null, 'dist' => 1.0];
+    $melhorGlobal = $ranking[0] ?? ['nome' => null, 'r' => 0.0];
     $melhorPos = null;
     foreach ($ranking as $item) {
         if (isset($vistosPerfis[$item['nome']])) {
@@ -375,8 +407,8 @@ function aderencia_avaliar(array $attrsBrutos, $stringPosicoes, array $perfisDb)
     }
 
     if ($isGoleiro) {
-        $dPos = $melhorPos ? $melhorPos['dist'] : $melhorGlobal['dist'];
-        $aderencia = (int)round(100.0 * max(0.0, min(1.0, 1.0 - ($dPos / 0.40))));
+        $rPos = $melhorPos ? $melhorPos['r'] : $melhorGlobal['r'];
+        $aderencia = (int)round(100.0 * max(0.0, min(1.0, ($rPos + 0.15) / 1.0)));
         $aderencia = max(60, $aderencia);
         return [
             'estado' => 'coerente',
@@ -396,12 +428,12 @@ function aderencia_avaliar(array $attrsBrutos, $stringPosicoes, array $perfisDb)
         $aderencia = 0;
         $estado = 'baixa';
     } else {
-        $dPos = $melhorPos['dist'];
-        $dGlobal = $melhorGlobal['dist'];
-        $gap = max(0.0, $dPos - $dGlobal);
-        $scoreAbs = max(0.0, min(1.0, 1.0 - ($dPos / 0.42)));
-        $penalidadeGap = max(0.0, min(1.0, $gap / 0.14));
-        $aderencia = (int)round(100.0 * max(0.0, min(1.0, $scoreAbs * (1.0 - 0.55 * $penalidadeGap))));
+        $rPos = $melhorPos['r'];
+        $rGlobal = $melhorGlobal['r'];
+        $gap = max(0.0, $rGlobal - $rPos);
+        $scoreAbs = max(0.0, min(1.0, ($rPos + 0.15) / 1.0));
+        $penalidadeGap = max(0.0, min(1.0, $gap / 0.45));
+        $aderencia = (int)round(100.0 * max(0.0, min(1.0, $scoreAbs * (1.0 - 0.65 * $penalidadeGap))));
         $estado = ($aderencia < 60) ? 'baixa' : 'coerente';
     }
 
@@ -449,9 +481,9 @@ function aderencia_sugerir_posicoes(array $ranking, array $posIndices, array $po
         $ladoPreferencial = 'E';
     }
 
-    $dMin = $ranking[0]['dist'];
+    $rMax = $ranking[0]['r'];
     $candidatosPerfis = [$ranking[0]];
-    if (isset($ranking[1]) && ($ranking[1]['dist'] - $dMin) <= 0.035) {
+    if (isset($ranking[1]) && ($rMax - $ranking[1]['r']) <= 0.08) {
         $p1Pos = $perfilParaPos[$ranking[0]['nome']] ?? [];
         $p2Pos = $perfilParaPos[$ranking[1]['nome']] ?? [];
         if ($p1Pos !== $p2Pos) {

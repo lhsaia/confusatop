@@ -204,9 +204,11 @@ function render_aderencia(diagAtual, diagSalvo, isPreview, customNote){
 	} else if(estado === 'baixa'){
 		var melhorGlobal = diagAtual.melhorPerfilGlobal || 'outro perfil';
 		var sugSiglas = (diagAtual.posicoesSugeridas || []).map(function(s){ return s.sigla; }).join(' / ');
-		resumoHtml = 'Atributos combinam mais com <strong>' + escapeHtmlAderencia(melhorGlobal) + '</strong>' +
-			(sugSiglas ? ' (<strong>' + escapeHtmlAderencia(sugSiglas) + '</strong>)' : '') +
-			' do que com <strong>' + escapeHtmlAderencia(siglasAtuais) + '</strong>.';
+		if(sugSiglas){
+			resumoHtml = 'Atributos combinam mais com <strong>' + escapeHtmlAderencia(sugSiglas) + '</strong> do que com <strong>' + escapeHtmlAderencia(siglasAtuais) + '</strong> (perfil mais próximo: <strong>' + escapeHtmlAderencia(melhorGlobal) + '</strong>).';
+		} else {
+			resumoHtml = 'Atributos pouco definidos para <strong>' + escapeHtmlAderencia(siglasAtuais) + '</strong> (perfil mais próximo: <strong>' + escapeHtmlAderencia(melhorGlobal) + '</strong>).';
+		}
 	} else {
 		var melhorPos = diagAtual.melhorPerfilPosicao || '';
 		resumoHtml = 'Atributos alinhados à posição (<strong>' + escapeHtmlAderencia(siglasAtuais) + '</strong>)' +
