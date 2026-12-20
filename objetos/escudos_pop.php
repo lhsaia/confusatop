@@ -34,9 +34,9 @@ class EscudosPop{
     }
 
     public function gravarPalpite($user_id, $selected_id, $team_name){
-      $user_id = htmlspecialchars(strip_tags($user_id));
-      $selected_id = htmlspecialchars(strip_tags($selected_id));
-      $team_name = htmlspecialchars(strip_tags($team_name));
+      $user_id = htmlspecialchars(strip_tags((string)($user_id ?? '')));
+      $selected_id = htmlspecialchars(strip_tags((string)($selected_id ?? '')));
+      $team_name = htmlspecialchars(strip_tags((string)($team_name ?? '')));
 
       $query = "INSERT IGNORE INTO escudos_pop_palpites (user_id, team_id, team_name) VALUES (?,?,?)";
       $stmt = $this->conn->prepare($query);
@@ -53,7 +53,7 @@ class EscudosPop{
     }
 
     public function lerPalpites($user_id){
-      $user_id = htmlspecialchars(strip_tags($user_id));
+      $user_id = htmlspecialchars(strip_tags((string)($user_id ?? '')));
 
       $query = "SELECT team_id, team_name FROM escudos_pop_palpites WHERE user_id = ?";
       $stmt = $this->conn->prepare($query);

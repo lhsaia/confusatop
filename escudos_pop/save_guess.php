@@ -2,14 +2,15 @@
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/config/session.php';
 
-$user_id = $_SESSION['user_id'];
+$user_id = $_SESSION['user_id'] ?? null;
 
 // ini_set( 'display_errors', true );
 // error_reporting( E_ALL );
 
-$selected_id = $_POST["selected_id"];
-$get_user = $_POST["user_id"];
-$team_name = $_POST["team_name"];
+$selected_id = $_POST["selected_id"] ?? '';
+$get_user = $_POST["user_id"] ?? null;
+$team_name = $_POST["team_name"] ?? '';
+$is_success = false;
 
 if($team_name != ""){
 
@@ -22,7 +23,7 @@ $db = $database->getConnection();
 
 $escudos_pop = new EscudosPop($db);
 
-if($get_user == $user_id){
+if($user_id !== null && $user_id !== '' && $get_user !== null && $get_user == $user_id){
   if($escudos_pop->gravarPalpite($user_id, $selected_id, $team_name)){
     $is_success = true;
   } else {
