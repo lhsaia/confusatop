@@ -17,10 +17,24 @@ class Pais{
     public $federacao;
     public $ranqueado;
     public $ativo;
+    private static $ativoManualChecked = false;
 
 
     public function __construct($db){
         $this->conn = $db;
+    }
+
+    private function ensureAtivoManualColumn(){
+        if(self::$ativoManualChecked){
+            return;
+        }
+        self::$ativoManualChecked = true;
+        try {
+            $check = $this->conn->query("SHOW COLUMNS FROM " . $this->table_name . " LIKE 'ativo_manual'");
+            if($check && $check->rowCount() == 0){
+                $this->conn->exec("ALTER TABLE " . $this->table_name . " ADD COLUMN ativo_manual TINYINT(1) DEFAULT NULL");
+            }
+        } catch (Exception $e) {}
     }
 
     // criar pais
@@ -66,6 +80,7 @@ class Pais{
 
     //ler todos os paises para o ranking
     function readAll($from_record_num, $records_per_page, $idDono = null, $mapa = null){
+        $this->ensureAtivoManualColumn();
 
     if($idDono != null){
         $subquery = " WHERE dono = ?";
@@ -81,7 +96,7 @@ class Pais{
 
 
     $query = "SELECT
-                a.id, a.nome, pontos, bandeira, posicao, pontos_anteriores, ativo, sigla, f.nome as federacao, f.id as idFederacao, ranqueavel, latitude, longitude, dono  
+                a.id, a.nome, pontos, bandeira, posicao, pontos_anteriores, ativo, ativo_manual, sigla, f.nome as federacao, f.id as idFederacao, ranqueavel, latitude, longitude, dono  
             FROM
                 " . $this->table_name . " a
             LEFT JOIN federacoes f ON f.id = a.federacao
@@ -206,13 +221,14 @@ function readFromFederation($from_record_num, $records_per_page, $federation_ind
     }
 
     function atualizarAtividade(){
+        $this->ensureAtivoManualColumn();
 
                  $query = "UPDATE
                 " . $this->table_name . "
              SET
                 ativo=0
              WHERE
-                 ultimo_jogo = '00-00-0000'";
+                 ativo_manual IS NULL AND ultimo_jogo = '00-00-0000'";
 
     $stmt = $this->conn->prepare( $query );
     $stmt->execute();
@@ -223,7 +239,7 @@ function readFromFederation($from_record_num, $records_per_page, $federation_ind
              SET
                 ativo=0
              WHERE
-                 DATEDIFF(CURDATE(), ultimo_jogo)>=365";
+                 ativo_manual IS NULL AND DATEDIFF(CURDATE(), ultimo_jogo)>=365";
 
     $stmt = $this->conn->prepare( $query );
     $stmt->execute();
@@ -234,7 +250,18 @@ function readFromFederation($from_record_num, $records_per_page, $federation_ind
              SET
                 ativo=1
              WHERE
-                 DATEDIFF(CURDATE(), ultimo_jogo)<365";
+                 ativo_manual IS NULL AND DATEDIFF(CURDATE(), ultimo_jogo)<365";
+
+    $stmt = $this->conn->prepare( $query );
+    $stmt->execute();
+
+
+        $query = "UPDATE
+                " . $this->table_name . "
+             SET
+                ativo = ativo_manual
+             WHERE
+                 ativo_manual IS NOT NULL";
 
     $stmt = $this->conn->prepare( $query );
     $stmt->execute();
@@ -407,7 +434,7 @@ function readFromFederation($from_record_num, $records_per_page, $federation_ind
 
     }
 
-    function alterar($idPais,$nomePais,$siglaPais,$federacaoPais,$ranqueavel,$logo, $latitude, $longitude){
+    function alterar($idPais,$nomePais,$siglaPais,$federacaoPais,$ranqueavel,$logo, $latitude, $longitude, $ativoModo = null){
 
         $idPais = htmlspecialchars(strip_tags((string)($idPais ?? '')));
         $nomePais = htmlspecialchars(strip_tags((string)($nomePais ?? '')));
@@ -418,10 +445,20 @@ function readFromFederation($from_record_num, $records_per_page, $federation_ind
 		$latitude = htmlspecialchars(strip_tags((string)($latitude ?? '')));
 		$longitude = htmlspecialchars(strip_tags((string)($longitude ?? '')));
 
+        $subquery = "";
         if($logo != null && $logo != ''){
-            $subquery = ", bandeira=:bandeira";
-        } else {
-            $subquery = "";
+            $subquery .= ", bandeira=:bandeira";
+        }
+        if($ativoModo !== null && $ativoModo !== ''){
+            $this->ensureAtivoManualColumn();
+            $ativoModoStr = (string)$ativoModo;
+            if($ativoModoStr === 'auto'){
+                $subquery .= ", ativo_manual = NULL, ativo = CASE WHEN DATEDIFF(CURDATE(), ultimo_jogo) < 365 THEN 1 ELSE 0 END";
+            } else if($ativoModoStr === '1'){
+                $subquery .= ", ativo_manual = 1, ativo = 1";
+            } else if($ativoModoStr === '0'){
+                $subquery .= ", ativo_manual = 0, ativo = 0";
+            }
         }
 
         $query = "UPDATE " . $this->table_name . " SET nome=:nome, sigla=:sigla, federacao=:federacao, ranqueavel= :ranqueavel, latitude = :latitude, longitude =:longitude ".$subquery." WHERE id=:id";
@@ -444,6 +481,16 @@ function readFromFederation($from_record_num, $records_per_page, $federation_ind
             return false;
         }
 
+    }
+
+    function readAtivoStatus($id){
+        $this->ensureAtivoManualColumn();
+        $id = intval($id);
+        $query = "SELECT ativo, ativo_manual FROM " . $this->table_name . " WHERE id = :id LIMIT 1";
+        $stmt = $this->conn->prepare($query);
+        $stmt->bindParam(':id', $id, PDO::PARAM_INT);
+        $stmt->execute();
+        return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
     function janelasTransferencia($from_record_num, $records_per_page){

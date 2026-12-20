@@ -14,6 +14,26 @@
       "items": [
         {
           "badge": "new",
+          "title": "Override manual de país ativo/inativo",
+          "desc": "Na página Meus Países, o status ativo/inativo agora aceita Auto (Ranking), Ativo (Manual) ou Inativo (Manual), preservando o cálculo automático do ranking para países sem override."
+        },
+        {
+          "badge": "new",
+          "title": "Ativar e inativar países manualmente",
+          "desc": "Adicionada opção na página Meus Países para marcar países como ativos ou inativos manualmente, independente do cálculo do ranking."
+        },
+        {
+          "badge": "design",
+          "title": "Ajuste de redação no diagnóstico de aderência",
+          "desc": "Refinada a mensagem de baixa aderência na ficha do jogador para comparar diretamente posição sugerida com posição atual e exibir o perfil mais próximo de forma separada."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Calibração da aderência de atributos para especialistas",
+          "desc": "Corrigido o cálculo do score de aderência usando correlação normalizada pelo teto de cada atributo, evitando falsos alertas em jogadores especialistas (como centroavantes AM-AA) e ajustando a mensagem quando o perfil mais próximo já pertence à posição atual."
+        },
+        {
+          "badge": "new",
           "title": "Aderência de atributos e posição na ficha do jogador",
           "desc": "Adicionado indicador individual de aderência entre posição e atributos na ficha do jogador, com preenchimento por arquétipo para atletas sem atributos, aproximação suave ou ajuste de posição (preservando o lado de campo e sem alterar o passe) para casos desalinhados, além de três novos perfis (Ponta Agudo, Lateral Construtor e Goleiro Líbero)."
         },

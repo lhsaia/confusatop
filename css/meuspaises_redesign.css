@@ -222,7 +222,7 @@ body {
   border-radius: 4px !important;
 }
 
-.comboPais, .inputfile {
+.comboPais, .comboAtivo, .inputfile {
   font-family: 'Montserrat', sans-serif !important;
   font-size: 0.85rem !important;
   color: #334155 !important;
@@ -230,6 +230,43 @@ body {
   border-radius: 6px !important;
   padding: 4px 8px !important;
   background-color: #fff !important;
+}
+
+.comboAtivo {
+  max-width: 110px !important;
+}
+
+.statusAtivo {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.status-ativo-auto {
+  background: rgba(16, 185, 129, 0.12);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.status-inativo-auto {
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+  border: 1px solid rgba(100, 116, 139, 0.25);
+}
+
+.status-ativo-manual {
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
+  border: 1px solid rgba(2, 132, 199, 0.35);
+}
+
+.status-inativo-manual {
+  background: rgba(239, 68, 68, 0.12);
+  color: #b91c1c;
+  border: 1px solid rgba(239, 68, 68, 0.3);
 }
 
 .pagination {
@@ -462,14 +499,18 @@ body {
   }
 
   #tabelaPrincipal td:nth-child(5)::before {
-    content: "CONFUSA?";
+    content: "Ativo?";
   }
 
   #tabelaPrincipal td:nth-child(6)::before {
-    content: "Federação";
+    content: "CONFUSA?";
   }
 
   #tabelaPrincipal td:nth-child(7)::before {
+    content: "Federação";
+  }
+
+  #tabelaPrincipal td:last-child::before {
     content: "Opções";
   }
 }

@@ -93,12 +93,13 @@ if($num>0){
         echo "<tr>";
            // echo "<th>Id</th>";
             echo "<th width='15%'>País</th>";
-            echo "<th width='20%'>Bandeira</th>";
-            echo "<th width='15%'>Sigla</th>";
-			echo "<th width='10%'>Latitude | Longitude</th>";
+            echo "<th width='14%'>Bandeira</th>";
+            echo "<th width='10%'>Sigla</th>";
+			echo "<th width='12%'>Latitude | Longitude</th>";
+            echo "<th width='10%' class='wide'>Ativo?</th>";
 			if(!$_SESSION['emTestes']){
-				echo "<th width='10%' class='wide'>CONFUSA?</th>";
-				echo "<th width='20%' class='wide'>Federação</th>";
+				echo "<th width='8%' class='wide'>CONFUSA?</th>";
+				echo "<th width='16%' class='wide'>Federação</th>";
 			}
 
            // echo "<th width='10%'>Demografia</th>";
@@ -121,7 +122,25 @@ if($num>0){
                 echo "<td><img class='logoimage' id='log".$id."' src='../images/bandeiras/".$bandeira."?" . time() . "' height='30px'/><div class='newlogoedit' hidden> <input type='file' id='newlogo".$id."' class='form-control custom-file-upload' name='file' accept='.jpg,.png,.jpeg'/></div></td>";
                 echo "<td><span class='nomeEditavel' id='sig".$id."'>{$sigla}</span></td>";
 				echo "<td><span class='coordenadas' id='coo".$id."'>{$latitude},{$longitude}</span><input class='example editavel' type='text' data-id='{$id}' value='{$latitude},{$longitude}' style='display:none' /><div id='mapContainer{$id}' style='display:none'></div></td>";
-				
+				$modoAtivo = ($ativo_manual === null) ? 'auto' : ((int)$ativo_manual === 1 ? '1' : '0');
+				if ($ativo_manual !== null) {
+					$statusAtivoClass = ((int)$ativo === 1) ? 'status-ativo-manual' : 'status-inativo-manual';
+					$statusAtivoLabel = ((int)$ativo === 1) ? 'Ativo (manual)' : 'Inativo (manual)';
+					$statusAtivoTitle = 'Override manual (não alterado pelo ranking)';
+				} else {
+					$statusAtivoClass = ((int)$ativo === 1) ? 'status-ativo-auto' : 'status-inativo-auto';
+					$statusAtivoLabel = ((int)$ativo === 1) ? 'Ativo' : 'Inativo';
+					$statusAtivoTitle = 'Automático pelo ranking';
+				}
+				echo "<td>";
+				echo "<span class='statusAtivo {$statusAtivoClass}' id='stAtv{$id}' title='{$statusAtivoTitle}'>{$statusAtivoLabel}</span>";
+				echo "<select class='comboAtivo editavel' id='atv{$id}' data-original='{$modoAtivo}' hidden>";
+					echo "<option value='auto'".($modoAtivo === 'auto' ? ' selected' : '').">Auto (Ranking)</option>";
+					echo "<option value='1'".($modoAtivo === '1' ? ' selected' : '').">Ativo (Manual)</option>";
+					echo "<option value='0'".($modoAtivo === '0' ? ' selected' : '').">Inativo (Manual)</option>";
+				echo "</select>";
+				echo "</td>";
+
 				if(!$_SESSION['emTestes']){
 				echo "<td><input type='checkbox' class='inputranking' id='chk".$id."' ". ($ranqueavel == 0? 'checked disabled' : 'disabled')."></span></td>";
                 echo "<td><span class='nomeEditavel fedpais' id='fed".$id."'>{$federacao}</span>";
@@ -336,6 +355,7 @@ echo('</div>');
         var federacaoPais = tbl_row.find('.comboPais').val();
         var rank = tbl_row.find('#chk'+id).prop("checked");
         var ranqueavel = (rank == true) ? 0 : 1;
+        var ativoModo = tbl_row.find('#atv'+id).val();
 
         var input = (tbl_row.find('#newlogo'+id))[0];
         var logo = (input && input.files.length > 0) ? input.files[0] : null;
@@ -351,6 +371,7 @@ echo('</div>');
         formData.append('siglaPais', siglaPais);
         formData.append('federacaoPais', federacaoPais);
         formData.append('ranqueavel', ranqueavel);
+        formData.append('ativo_modo', ativoModo);
         formData.append('latitude', latitude);
         formData.append('longitude', longitude);
 
@@ -415,6 +436,22 @@ echo('</div>');
                         tbl_row.find(".example").hide();
                         tbl_row.find(".coordenadas").show();
                         tbl_row.find('.inputranking').prop("disabled", true);
+                        var comboAtivo = tbl_row.find('#atv'+id);
+                        var novoModo = (data.ativo_manual === 1 || data.ativo_manual === '1') ? '1' : ((data.ativo_manual === 0 || data.ativo_manual === '0') ? '0' : 'auto');
+                        var ativoFinal = (data.ativo !== null && data.ativo !== undefined) ? parseInt(data.ativo, 10) : (novoModo === '1' ? 1 : 0);
+                        var stAtv = tbl_row.find('#stAtv'+id);
+                        stAtv.removeClass('status-ativo-manual status-inativo-manual status-ativo-auto status-inativo-auto');
+                        if (novoModo !== 'auto') {
+                            stAtv.addClass(ativoFinal === 1 ? 'status-ativo-manual' : 'status-inativo-manual');
+                            stAtv.text(ativoFinal === 1 ? 'Ativo (manual)' : 'Inativo (manual)');
+                            stAtv.attr('title', 'Override manual (não alterado pelo ranking)');
+                        } else {
+                            stAtv.addClass(ativoFinal === 1 ? 'status-ativo-auto' : 'status-inativo-auto');
+                            stAtv.text(ativoFinal === 1 ? 'Ativo' : 'Inativo');
+                            stAtv.attr('title', 'Automático pelo ranking');
+                        }
+                        comboAtivo.attr('data-original', novoModo).val(novoModo).hide();
+                        stAtv.show();
 
                         resolve(data);
                     }
@@ -507,6 +544,9 @@ echo('</div>');
         var inputranking = tbl_row.find('.inputranking');
         inputranking.prop("disabled", false);
         inputranking.prop("data-original", inputranking.prop("checked"));
+        var comboAtivo = tbl_row.find('.comboAtivo');
+        tbl_row.find('.statusAtivo').hide();
+        comboAtivo.val(comboAtivo.attr('data-original')).show();
 
         var paisId = tbl_row.find('.comboPais').attr('id');
         tbl_row.find('.comboPais').show().val(paisId);
@@ -536,6 +576,9 @@ echo('</div>');
         var inputranking = tbl_row.find('.inputranking');
         inputranking.prop("checked", inputranking.prop("data-original"));
         inputranking.prop("disabled", true);
+        var comboAtivo = tbl_row.find('.comboAtivo');
+        comboAtivo.val(comboAtivo.attr('data-original')).hide();
+        tbl_row.find('.statusAtivo').show();
 
         tbl_row.find('span').each(function(index, val){
             $(this).html($(this).attr('original_entry'));
