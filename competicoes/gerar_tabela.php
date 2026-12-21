@@ -17,6 +17,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/objetos/competicao_clube.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/arbitros.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/competicoes/calendario_helper.php");
+require_once($_SERVER['DOCUMENT_ROOT']."/competicoes/formato_helper.php");
 
 $database = new Database();
 $db = $database->getConnection();
@@ -822,6 +823,148 @@ if($tipo == 2) { // Round-robin (Pontos Corridos)
                         }
                     }
                 }
+            }
+        }
+    }
+} else if ($tipo == 3) { // Conferências + Playoffs (Estilo EUA)
+    $numTeams = $isSlots
+        ? ((isset($options['numero_times']) && intval($options['numero_times']) >= 8) ? intval($options['numero_times']) : max(8, count($teams)))
+        : count($teams);
+
+    if ($numTeams < 8 || $numTeams % 4 !== 0) {
+        die(json_encode(['success' => false, 'error' => 'O formato Conferências + Playoffs exige número de times múltiplo de 4 e mínimo de 8 (encontrados: ' . $numTeams . ').']));
+    }
+
+    $nPorDiv = intdiv($numTeams, 4);
+    $divs = ['A', 'B', 'C', 'D'];
+    $divisionsMap = ['A' => [], 'B' => [], 'C' => [], 'D' => []];
+    $teamDivisionsToSave = [];
+
+    if ($isSlots) {
+        foreach ($divs as $d) {
+            for ($k = 1; $k <= $nPorDiv; $k++) {
+                $slotKey = $d . $k;
+                $divisionsMap[$d][] = $slotKey;
+                if (isset($assignedSlotTeams[$slotKey]) && intval($assignedSlotTeams[$slotKey]) !== 0) {
+                    $teamDivisionsToSave[(string)intval($assignedSlotTeams[$slotKey])] = $d;
+                }
+            }
+        }
+    } else {
+        // Respeitar divisões já atribuídas via slot em competicao_times; sortear apenas os não atribuídos
+        $preAssigned = [];
+        try {
+            $stDivSlots = $db->prepare("SELECT codigo_time, id_time_portal, has_team, slot FROM competicao_times WHERE id_competicao = :id ORDER BY codigo_time ASC");
+            $stDivSlots->execute([':id' => $idCompeticao]);
+            while ($rDs = $stDivSlots->fetch(PDO::FETCH_ASSOC)) {
+                $tId = (!empty($rDs['id_time_portal']) && intval($rDs['id_time_portal']) > 0)
+                    ? intval($rDs['id_time_portal'])
+                    : (($rDs['has_team'] == 1 || $rDs['has_team'] == '1') ? (-1 * abs(intval($rDs['codigo_time']))) : 0);
+                $sRaw = trim((string)($rDs['slot'] ?? ''));
+                if ($tId !== 0 && in_array($tId, $teams, true) && preg_match('/^([ABCD])\s*(\d+)$/i', $sRaw, $mD)) {
+                    $dLet = strtoupper($mD[1]);
+                    if (count($divisionsMap[$dLet]) < $nPorDiv && !isset($preAssigned[$tId])) {
+                        $divisionsMap[$dLet][] = $tId;
+                        $preAssigned[$tId] = $dLet;
+                        $teamDivisionsToSave[(string)$tId] = $dLet;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {}
+
+        $unassigned = [];
+        foreach ($teams as $tId) {
+            if (!isset($preAssigned[$tId])) {
+                $unassigned[] = $tId;
+            }
+        }
+        shuffle($unassigned);
+
+        foreach ($divs as $d) {
+            while (count($divisionsMap[$d]) < $nPorDiv && !empty($unassigned)) {
+                $tPick = array_shift($unassigned);
+                $divisionsMap[$d][] = $tPick;
+                $teamDivisionsToSave[(string)$tPick] = $d;
+            }
+        }
+    }
+
+    $cfgFormato = normalizarConfigFormato(isset($options['config_formato']) ? $options['config_formato'] : null, 3, $compInfo['ano'] ?? null);
+    $cfgFormato['divisoes_times'] = $teamDivisionsToSave;
+    $competicao->salvarConfigFormato($idCompeticao, $cfgFormato);
+
+    $scheduleRounds = gerarGradeConferencias($divisionsMap, $cfgFormato['cruzamento_interconf']);
+    if (empty($scheduleRounds)) {
+        die(json_encode(['success' => false, 'error' => 'Não foi possível gerar a grade de jogos das Conferências.']));
+    }
+
+    foreach ($scheduleRounds as $roundIdx => $dayMatches) {
+        $roundNumber = $roundIdx + 1;
+        $scheduler->startRound('rodada', (string)$roundNumber);
+        $rodadaChave = 'rodada_' . $roundNumber;
+
+        foreach ($dayMatches as $match) {
+            $home = $match['home'];
+            $away = $match['away'];
+            $arbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
+            $dateMatch = $scheduler->getNextMatchDateTime();
+
+            if ($isSlots) {
+                $tA_id = isset($assignedSlotTeams[$home]) ? $assignedSlotTeams[$home] : 0;
+                $tA_nome = ($tA_id == 0) ? $home : null;
+                $tB_id = isset($assignedSlotTeams[$away]) ? $assignedSlotTeams[$away] : 0;
+                $tB_nome = ($tB_id == 0) ? $away : null;
+                $estId = ($tA_id != 0) ? getStadiumForMatch($ldb, $tA_id, $estadios_times, $estadios) : (count($estadios) > 0 ? $estadios[array_rand($estadios)]['ID'] : 0);
+                $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, 2, $arbId, $estId, $dateMatch, "false", null, null, $tA_nome, $tB_nome, null, $rodadaChave);
+            } else {
+                $estId = getStadiumForMatch($ldb, $home, $estadios_times, $estadios);
+                $competicao->inserirJogo($idCompeticao, $home, $away, 2, $arbId, $estId, $dateMatch, "false", null, null, null, null, null, $rodadaChave);
+            }
+        }
+    }
+} else if ($tipo == 4) { // Pontos Corridos com Split (1ª Fase em Turno Único)
+    if ($isSlots) {
+        $numTeams = (isset($options['numero_times']) && intval($options['numero_times']) >= 4) ? intval($options['numero_times']) : max(4, count($teams));
+        $drawTeams = [];
+        for ($s = 1; $s <= $numTeams; $s++) {
+            $drawTeams[] = "Slot " . $s;
+        }
+    } else {
+        $numTeams = count($teams);
+        shuffle($teams);
+        $drawTeams = $teams;
+    }
+
+    if ($numTeams < 4 || $numTeams % 2 !== 0) {
+        die(json_encode(['success' => false, 'error' => 'O formato Pontos Corridos com Split exige número par de times e mínimo de 4 (encontrados: ' . $numTeams . ').']));
+    }
+
+    $cfgFormato = normalizarConfigFormato(isset($options['config_formato']) ? $options['config_formato'] : null, 4, $compInfo['ano'] ?? null);
+    $cfgFormato['split_grupos'] = ['T' => [], 'R' => []];
+    $competicao->salvarConfigFormato($idCompeticao, $cfgFormato);
+
+    $baseSchedule = gerarGradeRoundRobinBerger($drawTeams);
+    foreach ($baseSchedule as $roundIdx => $matchdayMatches) {
+        $roundNumber = $roundIdx + 1;
+        $scheduler->startRound('rodada', (string)$roundNumber);
+        $rodadaChave = 'rodada_' . $roundNumber;
+
+        foreach ($matchdayMatches as $match) {
+            $home = $match['home'];
+            $away = $match['away'];
+            $arbId = count($arbitros) > 0 ? $arbitros[array_rand($arbitros)]['ID'] : 0;
+            $dateMatch = $scheduler->getNextMatchDateTime();
+
+            if ($isSlots) {
+                $tA_id = isset($assignedSlotTeams[$home]) ? $assignedSlotTeams[$home] : 0;
+                $tA_nome = ($tA_id == 0) ? $home : null;
+                $tB_id = isset($assignedSlotTeams[$away]) ? $assignedSlotTeams[$away] : 0;
+                $tB_nome = ($tB_id == 0) ? $away : null;
+                $estId = ($tA_id != 0) ? getStadiumForMatch($ldb, $tA_id, $estadios_times, $estadios) : (count($estadios) > 0 ? $estadios[array_rand($estadios)]['ID'] : 0);
+                $competicao->inserirJogo($idCompeticao, $tA_id, $tB_id, 2, $arbId, $estId, $dateMatch, "false", null, null, $tA_nome, $tB_nome, null, $rodadaChave);
+            } else {
+                $estId = getStadiumForMatch($ldb, $home, $estadios_times, $estadios);
+                $competicao->inserirJogo($idCompeticao, $home, $away, 2, $arbId, $estId, $dateMatch, "false", null, null, null, null, null, $rodadaChave);
             }
         }
     }

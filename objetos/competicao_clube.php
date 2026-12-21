@@ -495,9 +495,12 @@ class Competicao_clube{
 
 	function getOptions($id){
 
+		require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+		garantirColunaConfigFormato($this->conn);
+
 		$id = htmlspecialchars(strip_tags($id));
 		$query = "SELECT
-                numero_times, limite_fichas, subir_live, sorteio, golfora, finalunica, tipocompeticao, criteriodesempate, criteriodesempatefinal, suspensao, zeraramarelos, expulso_dois_amarelos, alteracoeselenco, inicioalteracoes, fimalteracoes, jogadoresadicionais, estadios_times, desempate_grupos, num_grupos, times_por_grupo, tipo_preliminar, turnos_pontos_corridos, data_inicial, max_jogos_dia, dias_semana, intervalo_rodadas, intervalo_unidade, horarios_jogos, zonas_tabela, tipo_times, campeonato_ranking, capacidade_minima_estadio, capacidade_minima_final, datas_rodadas  
+                numero_times, limite_fichas, subir_live, sorteio, golfora, finalunica, tipocompeticao, criteriodesempate, criteriodesempatefinal, suspensao, zeraramarelos, expulso_dois_amarelos, alteracoeselenco, inicioalteracoes, fimalteracoes, jogadoresadicionais, estadios_times, desempate_grupos, num_grupos, times_por_grupo, tipo_preliminar, turnos_pontos_corridos, data_inicial, max_jogos_dia, dias_semana, intervalo_rodadas, intervalo_unidade, horarios_jogos, zonas_tabela, tipo_times, campeonato_ranking, capacidade_minima_estadio, capacidade_minima_final, datas_rodadas, config_formato  
             FROM
                 competicao_opcoes 
             WHERE
@@ -510,8 +513,11 @@ class Competicao_clube{
 		return $options;
     }
 	
-	function alterarOpcoes($idUsuario, $numero_times, $data_limite, $subir_live, $sorteio, $gol_fora, $final_unica, $tipo_competicao, $criterio_desempate, $criterio_desempate_final, $criterio_suspensao, $zerar_amarelos, $permitir_alteracoes, $inicio_alteracoes, $fim_alteracoes, $numero_alteracoes, $id_competicao, $estadios_times = 1, $desempate_grupos = 'SG,GP,VI,CD', $num_grupos = 4, $times_por_grupo = 4, $tipo_preliminar = 1, $turnos_pontos_corridos = 2, $data_inicial = null, $max_jogos_dia = 0, $dias_semana = '', $intervalo_rodadas = 1, $horarios_jogos = '16:00', $expulso_dois_amarelos = 0, $zonas_tabela = null, $tipo_times = 0, $campeonato_ranking = 10, $capacidade_minima_estadio = 0, $capacidade_minima_final = 0, $intervalo_unidade = 'semanas', $datas_rodadas = null){
+	function alterarOpcoes($idUsuario, $numero_times, $data_limite, $subir_live, $sorteio, $gol_fora, $final_unica, $tipo_competicao, $criterio_desempate, $criterio_desempate_final, $criterio_suspensao, $zerar_amarelos, $permitir_alteracoes, $inicio_alteracoes, $fim_alteracoes, $numero_alteracoes, $id_competicao, $estadios_times = 1, $desempate_grupos = 'SG,GP,VI,CD', $num_grupos = 4, $times_por_grupo = 4, $tipo_preliminar = 1, $turnos_pontos_corridos = 2, $data_inicial = null, $max_jogos_dia = 0, $dias_semana = '', $intervalo_rodadas = 1, $horarios_jogos = '16:00', $expulso_dois_amarelos = 0, $zonas_tabela = null, $tipo_times = 0, $campeonato_ranking = 10, $capacidade_minima_estadio = 0, $capacidade_minima_final = 0, $intervalo_unidade = 'semanas', $datas_rodadas = null, $config_formato = null){
 	
+			require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+			garantirColunaConfigFormato($this->conn);
+
 			$idUsuario = htmlspecialchars(strip_tags($idUsuario));
 			$numero_times = htmlspecialchars(strip_tags($numero_times));
 			$data_limite = htmlspecialchars(strip_tags($data_limite));
@@ -564,10 +570,35 @@ class Competicao_clube{
 			if($fim_alteracoes == "") $fim_alteracoes = null;
 
 			$id_competicao = htmlspecialchars(strip_tags($id_competicao));
+
+			$configFormatoJson = null;
+			if ($config_formato !== null) {
+				$existingCfgRaw = null;
+				try {
+					$stEx = $this->conn->prepare("SELECT config_formato FROM competicao_opcoes WHERE id_competicao = :idComp LIMIT 1");
+					$stEx->execute([':idComp' => $id_competicao]);
+					$existingCfgRaw = $stEx->fetchColumn();
+				} catch (\Throwable $e) {}
+
+				$existingNorm = normalizarConfigFormato($existingCfgRaw, intval($tipo_competicao));
+				$incomingArr = is_string($config_formato) ? json_decode($config_formato, true) : (is_array($config_formato) ? $config_formato : []);
+				if (!is_array($incomingArr)) {
+					$incomingArr = [];
+				}
+				if (empty($incomingArr['divisoes_times']) && !empty($existingNorm['divisoes_times'])) {
+					$incomingArr['divisoes_times'] = $existingNorm['divisoes_times'];
+				}
+				if (empty($incomingArr['split_grupos']['T']) && empty($incomingArr['split_grupos']['R']) && (!empty($existingNorm['split_grupos']['T']) || !empty($existingNorm['split_grupos']['R']))) {
+					$incomingArr['split_grupos'] = $existingNorm['split_grupos'];
+				}
+				$configFormatoJson = json_encode(normalizarConfigFormato($incomingArr, intval($tipo_competicao)));
+			}
+
+			$configSetSql = ($configFormatoJson !== null) ? ", config_formato=:config_formato" : "";
 			
 			$query = "UPDATE competicao_opcoes 
             SET
-                 numero_times =:numero_times, limite_fichas=:limite_fichas, subir_live=:subir_live, sorteio=:sorteio, golfora=:golfora, finalunica=:finalunica, tipocompeticao=:tipocompeticao, criteriodesempate=:criteriodesempate, criteriodesempatefinal=:criteriodesempatefinal, suspensao=:suspensao, zeraramarelos=:zeraramarelos, expulso_dois_amarelos=:expulso_dois_amarelos, alteracoeselenco=:alteracoeselenco, inicioalteracoes=:inicioalteracoes, fimalteracoes=:fimalteracoes, jogadoresadicionais=:numeroalteracoes, estadios_times=:estadios_times, desempate_grupos=:desempate_grupos, num_grupos=:num_grupos, times_por_grupo=:times_por_grupo, tipo_preliminar=:tipo_preliminar, turnos_pontos_corridos=:turnos_pontos_corridos, data_inicial=:data_inicial, max_jogos_dia=:max_jogos_dia, dias_semana=:dias_semana, intervalo_rodadas=:intervalo_rodadas, intervalo_unidade=:intervalo_unidade, horarios_jogos=:horarios_jogos, zonas_tabela=:zonas_tabela, tipo_times=:tipo_times, campeonato_ranking=:campeonato_ranking, capacidade_minima_estadio=:capacidade_minima_estadio, capacidade_minima_final=:capacidade_minima_final, datas_rodadas=:datas_rodadas   
+                 numero_times =:numero_times, limite_fichas=:limite_fichas, subir_live=:subir_live, sorteio=:sorteio, golfora=:golfora, finalunica=:finalunica, tipocompeticao=:tipocompeticao, criteriodesempate=:criteriodesempate, criteriodesempatefinal=:criteriodesempatefinal, suspensao=:suspensao, zeraramarelos=:zeraramarelos, expulso_dois_amarelos=:expulso_dois_amarelos, alteracoeselenco=:alteracoeselenco, inicioalteracoes=:inicioalteracoes, fimalteracoes=:fimalteracoes, jogadoresadicionais=:numeroalteracoes, estadios_times=:estadios_times, desempate_grupos=:desempate_grupos, num_grupos=:num_grupos, times_por_grupo=:times_por_grupo, tipo_preliminar=:tipo_preliminar, turnos_pontos_corridos=:turnos_pontos_corridos, data_inicial=:data_inicial, max_jogos_dia=:max_jogos_dia, dias_semana=:dias_semana, intervalo_rodadas=:intervalo_rodadas, intervalo_unidade=:intervalo_unidade, horarios_jogos=:horarios_jogos, zonas_tabela=:zonas_tabela, tipo_times=:tipo_times, campeonato_ranking=:campeonato_ranking, capacidade_minima_estadio=:capacidade_minima_estadio, capacidade_minima_final=:capacidade_minima_final, datas_rodadas=:datas_rodadas{$configSetSql}   
              WHERE
                 id_competicao = :idComp";
 
@@ -607,6 +638,9 @@ class Competicao_clube{
 		$stmt->bindParam(":capacidade_minima_estadio", $capacidade_minima_estadio);
 		$stmt->bindParam(":capacidade_minima_final", $capacidade_minima_final);
 		$stmt->bindParam(":datas_rodadas", $datas_rodadas);
+		if ($configFormatoJson !== null) {
+			$stmt->bindParam(":config_formato", $configFormatoJson);
+		}
 		
 		if($stmt->execute()){
 			try {
@@ -1490,8 +1524,38 @@ class Competicao_clube{
 			}
 		} else if ($tipo == 1) { // Mata-mata
 			return ['slot' => "Slot " . $vagaIndex, 'fase' => null, 'grupo' => null];
-		} else { // Pontos corridos
+		} else if ($tipo == 3) { // Conferências + Playoffs
+			$numTimes = isset($options['numero_times']) ? max(8, intval($options['numero_times'])) : 16;
+			$nPorDiv = max(2, intdiv($numTimes, 4));
+			$divs = ['A', 'B', 'C', 'D'];
+			$divIdx = intdiv(max(0, $vagaIndex - 1), $nPorDiv);
+			$posInDiv = (($vagaIndex - 1) % $nPorDiv) + 1;
+			$divLetter = isset($divs[$divIdx]) ? $divs[$divIdx] : 'D';
+			return ['slot' => $divLetter . $posInDiv, 'fase' => 2, 'grupo' => null];
+		} else { // Pontos corridos e Split (tipo 2 e 4)
 			return ['slot' => "Slot " . $vagaIndex, 'fase' => 2, 'grupo' => null];
+		}
+	}
+
+	/**
+	 * Persiste a configuração de formato JSON em competicao_opcoes.config_formato.
+	 *
+	 * @param int $idCompeticao
+	 * @param array $configArray
+	 * @return bool
+	 */
+	function salvarConfigFormato($idCompeticao, $configArray) {
+		require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+		garantirColunaConfigFormato($this->conn);
+		$idCompeticao = intval($idCompeticao);
+		$json = json_encode($configArray);
+		try {
+			$stmt = $this->conn->prepare("UPDATE competicao_opcoes SET config_formato = :cfg WHERE id_competicao = :idComp");
+			$stmt->bindParam(':cfg', $json);
+			$stmt->bindParam(':idComp', $idCompeticao, PDO::PARAM_INT);
+			return $stmt->execute();
+		} catch (\Throwable $e) {
+			return false;
 		}
 	}
 
@@ -2169,7 +2233,7 @@ class Competicao_clube{
 	/**
 	 * Verifica se todos os jogos da fase de mata-mata atual foram concluídos e gera os confrontos da próxima fase.
 	 */
-	function verificarEAvancarMataMata($idCompeticao, $faseAtual) {
+	function verificarEAvancarMataMata($idCompeticao, $faseAtual, $forcarManual = false) {
 		$idCompeticao = (int)$idCompeticao;
 		$faseAtual = (int)$faseAtual;
 		if ($idCompeticao <= 0 || $faseAtual <= 2) return false;
@@ -2199,22 +2263,35 @@ class Competicao_clube{
 		$jogosFase = $stmtJogosFase->fetchAll(PDO::FETCH_ASSOC);
 		if (empty($jogosFase)) return false;
 
-		// 3. Verificar se todos os jogos da fase atual já foram simulados (status = 1) e já terminaram no tempo real
+		// 3. Verificar se todos os jogos da fase atual já foram simulados (status = 1) e, se automático, se já terminaram no tempo real
 		$now = time();
 		foreach ($jogosFase as $jg) {
 			if ((int)$jg['status'] !== 1) {
 				return false; // Ainda há jogos não simulados na fase atual
 			}
-			$dtMatch = !empty($jg['data']) ? strtotime($jg['data']) : $now;
-			$temPenaltis = ($jg['timeA_penaltis'] !== null && $jg['timeB_penaltis'] !== null);
-			$durMatchSec = $temPenaltis ? (150 * 60) : (120 * 60);
-			if ($now < ($dtMatch + $durMatchSec)) {
-				return false; // A partida ainda está acontecendo ou não encerrou no tempo real
+			if (!$forcarManual) {
+				$dtMatch = !empty($jg['data']) ? strtotime($jg['data']) : $now;
+				$temPenaltis = ($jg['timeA_penaltis'] !== null && $jg['timeB_penaltis'] !== null);
+				$durMatchSec = $temPenaltis ? (150 * 60) : (120 * 60);
+				if ($now < ($dtMatch + $durMatchSec)) {
+					return false; // A partida ainda está acontecendo ou não encerrou no tempo real
+				}
 			}
 		}
 
 		// 4. Determinar vencedores de cada confronto da fase atual (suportando jogo único ou ida e volta)
 		$optComp = $this->getOptions($idCompeticao);
+		$tipoComp = isset($optComp['tipocompeticao']) ? intval($optComp['tipocompeticao']) : 0;
+		$cfgFormato = null;
+		if ($tipoComp === 3) {
+			require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+			$compInfo = $this->readInfo($idCompeticao);
+			$cfgFormato = normalizarConfigFormato($optComp['config_formato'] ?? null, 3, $compInfo['ano'] ?? null);
+			if (!$forcarManual && empty($cfgFormato['avanco_automatico'])) {
+				return false;
+			}
+		}
+
 		$vencedoresJogos = [];
 		$confrontosFase = [];
 		foreach ($jogosFase as $jg) {
@@ -2235,6 +2312,12 @@ class Competicao_clube{
 				}
 			}
 			$confrontosFase[$keyChave][] = $jg;
+		}
+
+		if ($tipoComp === 3) {
+			uksort($confrontosFase, function($ka, $kb) {
+				return intval(preg_replace('/\D+/', '', (string)$ka)) - intval(preg_replace('/\D+/', '', (string)$kb));
+			});
 		}
 
 		foreach ($confrontosFase as $cKey => $cJogos) {
@@ -2453,6 +2536,54 @@ class Competicao_clube{
 
 		if (empty($confrontosProximaFase)) return false;
 
+		// No formato Conferências (tipo 3), ordenar mandos pelo melhor seed / melhor campanha
+		if ($tipoComp === 3) {
+			require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+			$stmtReg = $this->conn->prepare("SELECT * FROM jogos_clube WHERE competicao_id = :idComp AND fase = 2 AND status = 1 AND simulador_interno = 1");
+			$stmtReg->execute([':idComp' => $idCompeticao]);
+			$jogosReg = $stmtReg->fetchAll(PDO::FETCH_ASSOC);
+			$divMap = resolverMapaDivisoesConferencias($this->conn, $idCompeticao, $optComp, $cfgFormato);
+			$classifConf = calcularClassificacaoConferencias($jogosReg, $divMap, [], $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD');
+			$seedByTeam = $classifConf['seed_by_team'] ?? [];
+			$geralRank = [];
+			if (!empty($classifConf['geral'])) {
+				foreach ($classifConf['geral'] as $rIdx => $gRow) {
+					$geralRank[(int)$gRow['id']] = $rIdx;
+				}
+			}
+
+			foreach ($confrontosProximaFase as &$confPair) {
+				$id1 = (int)($confPair['timeA']['id'] ?? 0);
+				$id2 = (int)($confPair['timeB']['id'] ?? 0);
+				$deveTrocar = false;
+				if ($proximaFase === 5) {
+					$s1 = isset($seedByTeam[$id1]) ? (int)$seedByTeam[$id1] : 99;
+					$s2 = isset($seedByTeam[$id2]) ? (int)$seedByTeam[$id2] : 99;
+					if ($s2 < $s1) {
+						$deveTrocar = true;
+					} elseif ($s2 === $s1) {
+						$rk1 = isset($geralRank[$id1]) ? $geralRank[$id1] : 999;
+						$rk2 = isset($geralRank[$id2]) ? $geralRank[$id2] : 999;
+						if ($rk2 < $rk1) {
+							$deveTrocar = true;
+						}
+					}
+				} elseif ($proximaFase === 8 && ($cfgFormato['final_mando'] ?? 'neutro') === 'melhor_seed') {
+					$rk1 = isset($geralRank[$id1]) ? $geralRank[$id1] : 999;
+					$rk2 = isset($geralRank[$id2]) ? $geralRank[$id2] : 999;
+					if ($rk2 < $rk1) {
+						$deveTrocar = true;
+					}
+				}
+				if ($deveTrocar) {
+					$tmpTeam = $confPair['timeA'];
+					$confPair['timeA'] = $confPair['timeB'];
+					$confPair['timeB'] = $tmpTeam;
+				}
+			}
+			unset($confPair);
+		}
+
 		// 7. Obter estádios e árbitros para a nova fase
 		$baseDir = dirname(__DIR__);
 		$docRoot = (isset($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '') ? $_SERVER['DOCUMENT_ROOT'] : $baseDir;
@@ -2481,6 +2612,9 @@ class Competicao_clube{
 		$isIdaEVolta = isset($optComp['tipo_preliminar']) && intval($optComp['tipo_preliminar']) == 1;
 		$isFinalUnica = isset($optComp['finalunica']) && intval($optComp['finalunica']) == 1;
 		$proximaTemVolta = ($isIdaEVolta && !($proximaFase == 8 && $isFinalUnica));
+		if ($tipoComp === 3) {
+			$proximaTemVolta = false; // Playoffs de Conferências sempre em jogo único
+		}
 		$estadiosTimes = isset($optComp['estadios_times']) ? intval($optComp['estadios_times']) : 1;
 		$capGeral = isset($optComp['capacidade_minima_estadio']) ? intval($optComp['capacidade_minima_estadio']) : 0;
 		$capFinal = isset($optComp['capacidade_minima_final']) ? intval($optComp['capacidade_minima_final']) : 0;
@@ -2548,7 +2682,7 @@ class Competicao_clube{
 		}
 		$baseDate = date('Y-m-d 16:00:00', $baseTimestamp);
 
-		require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/calendario_helper.php";
+		require_once dirname(__DIR__) . "/competicoes/calendario_helper.php";
 		$schedulerProx = new CompetitionMatchScheduler($optComp);
 		$chaveIda = $proximaFase . '_ida';
 		$chaveVolta = $proximaFase . '_volta';
@@ -2561,6 +2695,11 @@ class Competicao_clube{
 			if ($customIdaStr !== null) {
 				$baseDate = $customIdaStr . ' 16:00:00';
 			}
+		} elseif ($tipoComp === 3) {
+			$optProxAuto = $optComp;
+			$optProxAuto['data_inicial'] = date('Y-m-d', strtotime($baseDate));
+			$schedulerProx = new CompetitionMatchScheduler($optProxAuto);
+			$schedulerProx->startRound('fase', $chaveIda, false);
 		}
 
 		$usedStadiumsInPhase = [];
@@ -2572,12 +2711,27 @@ class Competicao_clube{
 			$tB_id = $conf['timeB']['id'];
 			$tB_nome = $conf['timeB']['nome'];
 
-			$dateMatch = $usarDataCustomIda
-				? $schedulerProx->getNextMatchDateTime()
-				: date("Y-m-d 16:00:00", strtotime($baseDate . " +" . floor($idxConf / 2) . " days"));
+			if ($usarDataCustomIda || $tipoComp === 3) {
+				$dateMatch = $schedulerProx->getNextMatchDateTime();
+			} else {
+				$dateMatch = date("Y-m-d 16:00:00", strtotime($baseDate . " +" . floor($idxConf / 2) . " days"));
+			}
 			$arbId = count($arbitros) > 0 ? (int)$arbitros[array_rand($arbitros)]['ID'] : 0;
 
-			if ($proximaTemVolta && $estadiosTimes == 1) {
+			if ($tipoComp === 3) {
+				$mandoCasaMelhorSeed = ($proximaFase == 5) || ($proximaFase == 8 && (($cfgFormato['final_mando'] ?? 'neutro') === 'melhor_seed'));
+				if ($mandoCasaMelhorSeed && $estadiosTimes == 1) {
+					$estId = ($tA_id != 0) ? $getEstadioClube($tA_id) : 0;
+					if (!$estId) $estId = $getEstadioNeutro($usedStadiumsInPhase, $tA_id, $tB_id);
+					$neutro = "false";
+				} elseif ($mandoCasaMelhorSeed) {
+					$estId = $getEstadioNeutro($usedStadiumsInPhase, $tA_id, $tB_id);
+					$neutro = "false";
+				} else {
+					$estId = $getEstadioNeutro($usedStadiumsInPhase, $tA_id, $tB_id);
+					$neutro = "true";
+				}
+			} elseif ($proximaTemVolta && $estadiosTimes == 1) {
 				$estId = ($tA_id != 0) ? $getEstadioClube($tA_id) : 0;
 				if (!$estId) $estId = $getEstadioNeutro($usedStadiumsInPhase, $tA_id, $tB_id);
 				$neutro = "false";
@@ -2628,6 +2782,521 @@ class Competicao_clube{
 		}
 
 		return true;
+	}
+
+	/**
+	 * Carrega estádios e árbitros do banco SQLite da competição para agendamento de fases dinâmicas.
+	 *
+	 * @param int $idCompeticao
+	 * @return array ['ldb' => PDO|null, 'estadios' => array, 'arbitros' => array]
+	 */
+	private function carregarRecursosSqliteCompeticao($idCompeticao) {
+		$idCompeticao = (int)$idCompeticao;
+		$baseDir = dirname(__DIR__);
+		$docRoot = (isset($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '') ? $_SERVER['DOCUMENT_ROOT'] : $baseDir;
+		$db3File = $baseDir . "/competicoes/databases/" . $idCompeticao . "-database.db3";
+		if (!file_exists($db3File)) {
+			$db3File = $docRoot . "/competicoes/databases/" . $idCompeticao . "-database.db3";
+		}
+
+		$ldb = null;
+		$estadios = [];
+		$arbitros = [];
+
+		if (file_exists($db3File)) {
+			try {
+				$ldb = new PDO("sqlite:" . $db3File);
+				$ldb->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+				$stmtEst = $ldb->query("SELECT ID, Capacidade FROM estadio");
+				if ($stmtEst) {
+					$estadios = $stmtEst->fetchAll(PDO::FETCH_ASSOC);
+				}
+				$stmtArb = $ldb->query("SELECT ID FROM trioarbitragem");
+				if (!$stmtArb) {
+					$stmtArb = $ldb->query("SELECT ID FROM arbitro");
+				}
+				if ($stmtArb) {
+					$arbitros = $stmtArb->fetchAll(PDO::FETCH_ASSOC);
+				}
+			} catch (\Throwable $e) {}
+		}
+
+		return [
+			'ldb' => $ldb,
+			'estadios' => $estadios,
+			'arbitros' => $arbitros
+		];
+	}
+
+	/**
+	 * Verifica e avança fases dinâmicas do formato Conferências + Playoffs (tipo 3):
+	 * Temporada Regular (fase 2) -> Semifinais de Conferência (fase 4) -> Finais de Conferência (fase 5) -> Grande Final (fase 8).
+	 *
+	 * @param int $idCompeticao
+	 * @param bool $forcarManual
+	 * @return array ['advanced' => bool, 'fase_gerada' => int|null, 'jogos_criados' => int, 'error' => string|null]
+	 */
+	public function verificarEAvancarConferencias($idCompeticao, $forcarManual = false) {
+		$idCompeticao = (int)$idCompeticao;
+		if ($idCompeticao <= 0) {
+			return ['advanced' => false, 'fase_gerada' => null, 'jogos_criados' => 0, 'error' => 'Competição inválida.'];
+		}
+
+		require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+		require_once dirname(__DIR__) . '/competicoes/calendario_helper.php';
+
+		$optComp = $this->getOptions($idCompeticao);
+		if (!$optComp || intval($optComp['tipocompeticao'] ?? 0) !== 3) {
+			return ['advanced' => false, 'fase_gerada' => null, 'jogos_criados' => 0, 'error' => 'Esta competição não usa o formato Conferências + Playoffs.'];
+		}
+
+		$compInfo = $this->readInfo($idCompeticao);
+		$cfg = normalizarConfigFormato($optComp['config_formato'] ?? null, 3, $compInfo['ano'] ?? null);
+		if (!$forcarManual && empty($cfg['avanco_automatico'])) {
+			return ['advanced' => false, 'fase_gerada' => null, 'jogos_criados' => 0, 'error' => null];
+		}
+
+		// Verificar quais fases de playoffs já existem
+		$fasesExistentes = [];
+		$stF = $this->conn->prepare("SELECT DISTINCT fase FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND fase IN (4, 5, 8)");
+		$stF->execute([':idComp' => $idCompeticao]);
+		while ($rf = $stF->fetch(PDO::FETCH_ASSOC)) {
+			$fasesExistentes[intval($rf['fase'])] = true;
+		}
+
+		// Etapa 1: Temporada Regular (fase 2) -> Semifinais de Conferência (fase 4)
+		if (!isset($fasesExistentes[4])) {
+			$stReg = $this->conn->prepare("SELECT * FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND fase = 2 ORDER BY data ASC, id ASC");
+			$stReg->execute([':idComp' => $idCompeticao]);
+			$jogosReg = $stReg->fetchAll(PDO::FETCH_ASSOC);
+			if (empty($jogosReg)) {
+				return ['advanced' => false, 'fase_gerada' => null, 'jogos_criados' => 0, 'error' => 'Nenhum jogo da Temporada Regular encontrado.'];
+			}
+
+			$now = time();
+			foreach ($jogosReg as $jg) {
+				if ((int)$jg['status'] !== 1) {
+					return ['advanced' => false, 'fase_gerada' => null, 'jogos_criados' => 0, 'error' => 'Ainda há jogos pendentes na Temporada Regular.'];
+				}
+				if (!$forcarManual) {
+					$dtMatch = !empty($jg['data']) ? strtotime($jg['data']) : $now;
+					$temPen = ($jg['timeA_penaltis'] !== null && $jg['timeB_penaltis'] !== null);
+					$durSec = $temPen ? (150 * 60) : (120 * 60);
+					if ($now < ($dtMatch + $durSec)) {
+						return ['advanced' => false, 'fase_gerada' => null, 'jogos_criados' => 0, 'error' => null];
+					}
+				}
+			}
+
+			$divMap = resolverMapaDivisoesConferencias($this->conn, $idCompeticao, $optComp, $cfg);
+			$classif = calcularClassificacaoConferencias($jogosReg, $divMap, [], $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD');
+			$seeds1 = $classif['seeds']['1'] ?? [];
+			$seeds2 = $classif['seeds']['2'] ?? [];
+
+			if (count($seeds1) < 4 || count($seeds2) < 4) {
+				return ['advanced' => false, 'fase_gerada' => null, 'jogos_criados' => 0, 'error' => 'Não há times suficientes classificados nas duas conferências para montar os Playoffs.'];
+			}
+
+			// Pareamento preservando chaves: 1 e 2 = Conf 1 (#1x#4, #2x#3); 3 e 4 = Conf 2 (#1x#4, #2x#3)
+			$confrontos = [
+				['chave' => '1', 'home' => (int)$seeds1[1]['id'], 'away' => (int)$seeds1[4]['id']],
+				['chave' => '2', 'home' => (int)$seeds1[2]['id'], 'away' => (int)$seeds1[3]['id']],
+				['chave' => '3', 'home' => (int)$seeds2[1]['id'], 'away' => (int)$seeds2[4]['id']],
+				['chave' => '4', 'home' => (int)$seeds2[2]['id'], 'away' => (int)$seeds2[3]['id']]
+			];
+
+			$recursos = $this->carregarRecursosSqliteCompeticao($idCompeticao);
+			$ldb = $recursos['ldb'];
+			$estadios = $recursos['estadios'];
+			$arbitros = $recursos['arbitros'];
+			$estadiosTimes = isset($optComp['estadios_times']) ? intval($optComp['estadios_times']) : 1;
+
+			$intervaloVal = (isset($optComp['intervalo_rodadas']) && intval($optComp['intervalo_rodadas']) > 0) ? intval($optComp['intervalo_rodadas']) : 1;
+			$intervaloUnidade = (isset($optComp['intervalo_unidade']) && strtolower(trim((string)$optComp['intervalo_unidade'])) === 'dias') ? 'dias' : 'semanas';
+			$intervaloDias = ($intervaloUnidade === 'dias') ? $intervaloVal : ($intervaloVal * 7);
+
+			$lastDate = !empty($jogosReg[count($jogosReg) - 1]['data']) ? $jogosReg[count($jogosReg) - 1]['data'] : date('Y-m-d H:i:s');
+			$baseTs = strtotime($lastDate . ' +' . $intervaloDias . ' days');
+			if ($baseTs < time()) {
+				$baseTs = strtotime('+1 day 16:00:00');
+			}
+
+			$optSched = $optComp;
+			$optSched['data_inicial'] = date('Y-m-d', $baseTs);
+			$scheduler = new CompetitionMatchScheduler($optSched);
+			$scheduler->startRound('fase', '4_ida', false);
+
+			foreach ($confrontos as $cf) {
+				$hId = $cf['home'];
+				$aId = $cf['away'];
+				$dateMatch = $scheduler->getNextMatchDateTime();
+				$arbId = count($arbitros) > 0 ? (int)$arbitros[array_rand($arbitros)]['ID'] : 0;
+
+				$estId = 0;
+				if ($estadiosTimes == 1 && $ldb && $hId != 0) {
+					try {
+						$stEstC = $ldb->prepare("SELECT Estadio FROM clube WHERE ID = ? LIMIT 1");
+						$stEstC->execute([$hId]);
+						$estId = (int)$stEstC->fetchColumn();
+					} catch (\Throwable $e) {}
+				}
+				if (!$estId && !empty($estadios)) {
+					$estId = (int)$estadios[array_rand($estadios)]['ID'];
+				}
+
+				$this->inserirJogo($idCompeticao, $hId, $aId, 4, $arbId, $estId, $dateMatch, "false", $cf['chave'], null, null, null, null, 'fase_4_ida');
+			}
+
+			$zerarAmarelos = isset($optComp['zeraramarelos']) ? (int)$optComp['zeraramarelos'] : 2;
+			if ($zerarAmarelos === 0 || $zerarAmarelos === 1) {
+				$this->zerarAmarelosCompeticao($idCompeticao);
+			}
+
+			return ['advanced' => true, 'fase_gerada' => 4, 'jogos_criados' => 4, 'error' => null];
+		}
+
+		// Etapa 2: Semifinais de Conferência (fase 4) -> Finais de Conferência (fase 5)
+		if (isset($fasesExistentes[4]) && !isset($fasesExistentes[5])) {
+			$ok = $this->verificarEAvancarMataMata($idCompeticao, 4, $forcarManual);
+			return [
+				'advanced' => (bool)$ok,
+				'fase_gerada' => $ok ? 5 : null,
+				'jogos_criados' => $ok ? 2 : 0,
+				'error' => $ok ? null : 'Aguardando conclusão das Semifinais de Conferência.'
+			];
+		}
+
+		// Etapa 3: Finais de Conferência (fase 5) -> Grande Final (fase 8)
+		if (isset($fasesExistentes[5]) && !isset($fasesExistentes[8])) {
+			$ok = $this->verificarEAvancarMataMata($idCompeticao, 5, $forcarManual);
+			return [
+				'advanced' => (bool)$ok,
+				'fase_gerada' => $ok ? 8 : null,
+				'jogos_criados' => $ok ? 1 : 0,
+				'error' => $ok ? null : 'Aguardando conclusão das Finais de Conferência.'
+			];
+		}
+
+		return ['advanced' => false, 'fase_gerada' => null, 'jogos_criados' => 0, 'error' => 'Os Playoffs já estão completos.'];
+	}
+
+	/**
+	 * Verifica e gera a 2ª Fase (Split: Grupo do Título 'T' e Grupo do Rebaixamento 'R')
+	 * para competições do tipo 4 (Pontos Corridos com Split).
+	 *
+	 * @param int $idCompeticao
+	 * @param bool $forcarManual
+	 * @return array ['advanced' => bool, 'jogos_criados' => int, 'error' => string|null]
+	 */
+	public function verificarEAvancarSplit($idCompeticao, $forcarManual = false) {
+		$idCompeticao = (int)$idCompeticao;
+		if ($idCompeticao <= 0) {
+			return ['advanced' => false, 'jogos_criados' => 0, 'error' => 'Competição inválida.'];
+		}
+
+		require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+		require_once dirname(__DIR__) . '/competicoes/calendario_helper.php';
+
+		$optComp = $this->getOptions($idCompeticao);
+		if (!$optComp || intval($optComp['tipocompeticao'] ?? 0) !== 4) {
+			return ['advanced' => false, 'jogos_criados' => 0, 'error' => 'Esta competição não usa o formato Pontos Corridos com Split.'];
+		}
+
+		$compInfo = $this->readInfo($idCompeticao);
+		$cfg = normalizarConfigFormato($optComp['config_formato'] ?? null, 4, $compInfo['ano'] ?? null);
+		if (!$forcarManual && empty($cfg['avanco_automatico'])) {
+			return ['advanced' => false, 'jogos_criados' => 0, 'error' => null];
+		}
+
+		// 1. Verificar se o Split já foi gerado
+		$stJaSplit = $this->conn->prepare("SELECT 1 FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND fase = 2 AND grupo IN ('T', 'R') LIMIT 1");
+		$stJaSplit->execute([':idComp' => $idCompeticao]);
+		if ($stJaSplit->fetch()) {
+			return ['advanced' => false, 'jogos_criados' => 0, 'error' => 'A 2ª Fase (Split) já foi gerada.'];
+		}
+
+		// 2. Carregar jogos da 1ª Fase
+		$stF1 = $this->conn->prepare("SELECT * FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND fase = 2 AND (grupo IS NULL OR grupo = '') ORDER BY data ASC, id ASC");
+		$stF1->execute([':idComp' => $idCompeticao]);
+		$jogosFase1 = $stF1->fetchAll(PDO::FETCH_ASSOC);
+		if (empty($jogosFase1)) {
+			return ['advanced' => false, 'jogos_criados' => 0, 'error' => 'Nenhum jogo da 1ª Fase encontrado.'];
+		}
+
+		$now = time();
+		foreach ($jogosFase1 as $jg) {
+			if ((int)$jg['status'] !== 1) {
+				return ['advanced' => false, 'jogos_criados' => 0, 'error' => 'Ainda há jogos pendentes na 1ª Fase.'];
+			}
+			if (!$forcarManual) {
+				$dtMatch = !empty($jg['data']) ? strtotime($jg['data']) : $now;
+				$temPen = ($jg['timeA_penaltis'] !== null && $jg['timeB_penaltis'] !== null);
+				$durSec = $temPen ? (150 * 60) : (120 * 60);
+				if ($now < ($dtMatch + $durSec)) {
+					return ['advanced' => false, 'jogos_criados' => 0, 'error' => null];
+				}
+			}
+		}
+
+		// 3. Calcular classificação da 1ª Fase
+		$stats = [];
+		$maxRoundPhase1 = 0;
+		foreach ($jogosFase1 as $j) {
+			$rk = trim((string)($j['rodada_chave'] ?? ''));
+			if (preg_match('/^rodada_(\d+)$/', $rk, $mRk)) {
+				$rNum = intval($mRk[1]);
+				if ($rNum > $maxRoundPhase1) {
+					$maxRoundPhase1 = $rNum;
+				}
+			}
+
+			$idA = intval($j['timeA_id'] ?? 0);
+			$idB = intval($j['timeB_id'] ?? 0);
+			if ($idA === 0 || $idB === 0) {
+				continue;
+			}
+			foreach ([$idA, $idB] as $tid) {
+				if (!isset($stats[$tid])) {
+					$stats[$tid] = [
+						'id' => $tid,
+						'pontos' => 0,
+						'vitorias' => 0,
+						'empates' => 0,
+						'derrotas' => 0,
+						'gp' => 0,
+						'gc' => 0,
+						'sg' => 0
+					];
+				}
+			}
+			$gA = intval($j['timeA_gols'] ?? 0);
+			$gB = intval($j['timeB_gols'] ?? 0);
+			$stats[$idA]['gp'] += $gA;
+			$stats[$idA]['gc'] += $gB;
+			$stats[$idB]['gp'] += $gB;
+			$stats[$idB]['gc'] += $gA;
+			if ($gA > $gB) {
+				$stats[$idA]['pontos'] += 3;
+				$stats[$idA]['vitorias']++;
+				$stats[$idB]['derrotas']++;
+			} elseif ($gB > $gA) {
+				$stats[$idB]['pontos'] += 3;
+				$stats[$idB]['vitorias']++;
+				$stats[$idA]['derrotas']++;
+			} else {
+				$stats[$idA]['pontos'] += 1;
+				$stats[$idB]['pontos'] += 1;
+				$stats[$idA]['empates']++;
+				$stats[$idB]['empates']++;
+			}
+		}
+
+		$standings = ordenarClassificacaoPorCriterios(array_values($stats), $jogosFase1, $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD');
+		$totalTimes = count($standings);
+		if ($totalTimes < 4) {
+			return ['advanced' => false, 'jogos_criados' => 0, 'error' => 'São necessários pelo menos 4 times para realizar o Split.'];
+		}
+		if ($maxRoundPhase1 <= 0) {
+			$maxRoundPhase1 = ($totalTimes % 2 === 0) ? ($totalTimes - 1) : $totalTimes;
+		}
+
+		$half = intdiv($totalTimes, 2);
+		$topIds = [];
+		$bottomIds = [];
+		foreach ($standings as $idx => $row) {
+			if ($idx < $half) {
+				$topIds[] = intval($row['id']);
+			} else {
+				$bottomIds[] = intval($row['id']);
+			}
+		}
+
+		// Persistir grupos do Split no config_formato
+		$cfg['split_grupos'] = [
+			'T' => $topIds,
+			'R' => $bottomIds
+		];
+		$this->salvarConfigFormato($idCompeticao, $cfg);
+
+		$turnosPosSplit = intval($cfg['turnos_pos_split'] ?? 1);
+		$roundsTop = gerarGradePosSplit($topIds, $jogosFase1, $turnosPosSplit);
+		$roundsBottom = gerarGradePosSplit($bottomIds, $jogosFase1, $turnosPosSplit);
+		$maxNewRounds = max(count($roundsTop), count($roundsBottom));
+		if ($maxNewRounds <= 0) {
+			return ['advanced' => false, 'jogos_criados' => 0, 'error' => 'Não foi possível montar as rodadas do Split.'];
+		}
+
+		$recursos = $this->carregarRecursosSqliteCompeticao($idCompeticao);
+		$ldb = $recursos['ldb'];
+		$estadios = $recursos['estadios'];
+		$arbitros = $recursos['arbitros'];
+		$estadiosTimes = isset($optComp['estadios_times']) ? intval($optComp['estadios_times']) : 1;
+
+		$intervaloVal = (isset($optComp['intervalo_rodadas']) && intval($optComp['intervalo_rodadas']) > 0) ? intval($optComp['intervalo_rodadas']) : 1;
+		$intervaloUnidade = (isset($optComp['intervalo_unidade']) && strtolower(trim((string)$optComp['intervalo_unidade'])) === 'dias') ? 'dias' : 'semanas';
+		$intervaloDias = ($intervaloUnidade === 'dias') ? $intervaloVal : ($intervaloVal * 7);
+
+		$lastDate = !empty($jogosFase1[count($jogosFase1) - 1]['data']) ? $jogosFase1[count($jogosFase1) - 1]['data'] : date('Y-m-d H:i:s');
+		$baseTs = strtotime($lastDate . ' +' . $intervaloDias . ' days');
+		if ($baseTs < time()) {
+			$baseTs = strtotime('+1 day 16:00:00');
+		}
+
+		$optSched = $optComp;
+		$optSched['data_inicial'] = date('Y-m-d', $baseTs);
+		$scheduler = new CompetitionMatchScheduler($optSched);
+
+		$jogosCriados = 0;
+		for ($rIdx = 0; $rIdx < $maxNewRounds; $rIdx++) {
+			$roundNumber = $maxRoundPhase1 + $rIdx + 1;
+			$scheduler->startRound('rodada', (string)$roundNumber);
+			$rodadaChave = 'rodada_' . $roundNumber;
+
+			$matchesToInsert = [];
+			if (isset($roundsTop[$rIdx])) {
+				foreach ($roundsTop[$rIdx] as $mt) {
+					$mt['grupo'] = 'T';
+					$matchesToInsert[] = $mt;
+				}
+			}
+			if (isset($roundsBottom[$rIdx])) {
+				foreach ($roundsBottom[$rIdx] as $mt) {
+					$mt['grupo'] = 'R';
+					$matchesToInsert[] = $mt;
+				}
+			}
+
+			foreach ($matchesToInsert as $mt) {
+				$hId = intval($mt['home']);
+				$aId = intval($mt['away']);
+				$dateMatch = $scheduler->getNextMatchDateTime();
+				$arbId = count($arbitros) > 0 ? (int)$arbitros[array_rand($arbitros)]['ID'] : 0;
+
+				$estId = 0;
+				if ($estadiosTimes == 1 && $ldb && $hId != 0) {
+					try {
+						$stEstC = $ldb->prepare("SELECT Estadio FROM clube WHERE ID = ? LIMIT 1");
+						$stEstC->execute([$hId]);
+						$estId = (int)$stEstC->fetchColumn();
+					} catch (\Throwable $e) {}
+				}
+				if (!$estId && !empty($estadios)) {
+					$estId = (int)$estadios[array_rand($estadios)]['ID'];
+				}
+
+				$this->inserirJogo($idCompeticao, $hId, $aId, 2, $arbId, $estId, $dateMatch, "false", $mt['grupo'], null, null, null, null, $rodadaChave);
+				$jogosCriados++;
+			}
+		}
+
+		return ['advanced' => true, 'jogos_criados' => $jogosCriados, 'error' => null];
+	}
+
+	/**
+	 * Retorna o estado atual da transição dinâmica para exibição híbrida em listajogos.php.
+	 *
+	 * @param int $idCompeticao
+	 * @return array
+	 */
+	public function obterStatusAvancoDinamico($idCompeticao) {
+		$res = [
+			'pode_avancar' => false,
+			'acao' => '',
+			'label_botao' => '',
+			'descricao' => '',
+			'avanco_automatico' => 1,
+			'aguardando_tempo_real' => false,
+			'info_banner' => ''
+		];
+
+		$idCompeticao = (int)$idCompeticao;
+		if ($idCompeticao <= 0) {
+			return $res;
+		}
+
+		$optComp = $this->getOptions($idCompeticao);
+		$tipo = isset($optComp['tipocompeticao']) ? intval($optComp['tipocompeticao']) : 0;
+		if ($tipo !== 3 && $tipo !== 4) {
+			return $res;
+		}
+
+		require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+		$compInfo = $this->readInfo($idCompeticao);
+		$cfg = normalizarConfigFormato($optComp['config_formato'] ?? null, $tipo, $compInfo['ano'] ?? null);
+		$res['avanco_automatico'] = intval($cfg['avanco_automatico'] ?? 1);
+
+		$now = time();
+		$checarFase = function($sqlWhere) use ($idCompeticao, $now) {
+			$stmt = $this->conn->prepare("SELECT status, data, timeA_penaltis, timeB_penaltis FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND {$sqlWhere}");
+			$stmt->execute([':idComp' => $idCompeticao]);
+			$rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+			$total = count($rows);
+			$simulados = 0;
+			$encerradosRt = 0;
+			foreach ($rows as $r) {
+				if ((int)$r['status'] === 1) {
+					$simulados++;
+					$dt = !empty($r['data']) ? strtotime($r['data']) : $now;
+					$temPen = ($r['timeA_penaltis'] !== null && $r['timeB_penaltis'] !== null);
+					$dur = $temPen ? (150 * 60) : (120 * 60);
+					if ($now >= ($dt + $dur)) {
+						$encerradosRt++;
+					}
+				}
+			}
+			return ['total' => $total, 'simulados' => $simulados, 'encerrados_rt' => $encerradosRt];
+		};
+
+		if ($tipo === 3) {
+			$st4 = $checarFase("fase = 4");
+			$st5 = $checarFase("fase = 5");
+			$st8 = $checarFase("fase = 8");
+
+			if ($st4['total'] === 0) {
+				$st2 = $checarFase("fase = 2");
+				if ($st2['total'] > 0 && $st2['simulados'] === $st2['total']) {
+					$res['pode_avancar'] = true;
+					$res['acao'] = 'conferencias';
+					$res['label_botao'] = 'Gerar Playoffs das Conferências';
+					$res['aguardando_tempo_real'] = ($st2['encerrados_rt'] < $st2['total']);
+					$res['descricao'] = 'Temporada Regular concluída! Gere as Semifinais de Conferência (jogo único, melhor seed em casa).';
+				} elseif ($st2['total'] > 0) {
+					$res['info_banner'] = "Temporada Regular (Conferências): {$st2['simulados']}/{$st2['total']} jogo(s) simulado(s). Os 2 campeões de divisão + 2 Wild Cards de cada conferência avançam para os Playoffs ao término.";
+				}
+			} elseif ($st5['total'] === 0) {
+				if ($st4['simulados'] === $st4['total']) {
+					$res['pode_avancar'] = true;
+					$res['acao'] = 'conferencias';
+					$res['label_botao'] = 'Gerar Finais de Conferência';
+					$res['aguardando_tempo_real'] = ($st4['encerrados_rt'] < $st4['total']);
+					$res['descricao'] = 'Semifinais de Conferência concluídas! Gere as Finais de Conferência (jogo único, melhor seed em casa).';
+				}
+			} elseif ($st8['total'] === 0) {
+				if ($st5['simulados'] === $st5['total']) {
+					$res['pode_avancar'] = true;
+					$res['acao'] = 'conferencias';
+					$res['label_botao'] = 'Gerar Grande Final';
+					$res['aguardando_tempo_real'] = ($st5['encerrados_rt'] < $st5['total']);
+					$res['descricao'] = 'Finais de Conferência concluídas! Gere a Grande Final entre os campeões das duas conferências.';
+				}
+			}
+		} elseif ($tipo === 4) {
+			$stSplit = $checarFase("fase = 2 AND grupo IN ('T', 'R')");
+			if ($stSplit['total'] === 0) {
+				$stF1 = $checarFase("fase = 2 AND (grupo IS NULL OR grupo = '')");
+				if ($stF1['total'] > 0 && $stF1['simulados'] === $stF1['total']) {
+					$res['pode_avancar'] = true;
+					$res['acao'] = 'split';
+					$res['label_botao'] = 'Gerar 2ª Fase (Split Título / Rebaixamento)';
+					$res['aguardando_tempo_real'] = ($stF1['encerrados_rt'] < $stF1['total']);
+					$res['descricao'] = '1ª Fase concluída! Divida a liga ao meio em Grupo do Título e Grupo do Rebaixamento com inversão automática de mandos.';
+				} elseif ($stF1['total'] > 0) {
+					$res['info_banner'] = "1ª Fase (Turno Único) em andamento: {$stF1['simulados']}/{$stF1['total']} jogo(s) simulado(s). A 2ª Fase (Split Título / Rebaixamento) será liberada ao término do turno.";
+				}
+			}
+		}
+
+		return $res;
 	}
 
 	public function temJogosSimulados($idCompeticao) {

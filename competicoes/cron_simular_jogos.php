@@ -81,6 +81,31 @@ function checarAvancoMataMataAtivos($db, $competicaoObj) {
                 }
             }
         }
+
+        // Verificar avanço automático de formatos dinâmicos (Tipo 3: Conferências + Playoffs, Tipo 4: Split)
+        $stmtDin = $db->query("
+            SELECT DISTINCT co.id_competicao, co.tipocompeticao
+            FROM competicao_opcoes co
+            INNER JOIN jogos_clube jc ON jc.competicao_id = co.id_competicao AND jc.simulador_interno = 1
+            WHERE co.tipocompeticao IN (3, 4)
+        ");
+        if ($stmtDin) {
+            while ($rDin = $stmtDin->fetch(PDO::FETCH_ASSOC)) {
+                $cIdDin = (int)$rDin['id_competicao'];
+                $tDin = (int)$rDin['tipocompeticao'];
+                if ($tDin === 3) {
+                    $resDin = $competicaoObj->verificarEAvancarConferencias($cIdDin, false);
+                    if (!empty($resDin['advanced'])) {
+                        cron_log("[CONFERÊNCIAS CRON] Competição #{$cIdDin}: Fase {$resDin['fase_gerada']} gerada ({$resDin['jogos_criados']} jogos).");
+                    }
+                } elseif ($tDin === 4) {
+                    $resDin = $competicaoObj->verificarEAvancarSplit($cIdDin, false);
+                    if (!empty($resDin['advanced'])) {
+                        cron_log("[SPLIT CRON] Competição #{$cIdDin}: 2ª Fase (Split) gerada ({$resDin['jogos_criados']} jogos).");
+                    }
+                }
+            }
+        }
     } catch (\Throwable $e) {
         error_log("PHP Simulador: [ERRO AVANÇO MATA-MATA CRON GERAL] " . $e->getMessage());
         cron_log("[ERRO MATA-MATA CRON] " . $e->getMessage());
@@ -969,8 +994,21 @@ foreach ($partidas as $matchInfo) {
     require_once __DIR__ . '/hexacolor/processar_desfalques.php';
     processarPosJogo($db, $idCompeticao, $idPartida, $hylFile, $hyjFile, $suspensos);
 
-    // Se for partida de mata-mata, verificar se todos os confrontos da fase terminaram no tempo real e avançar
-    if (isset($matchInfo['fase']) && (int)$matchInfo['fase'] > 2) {
+    // Verificar avanço dinâmico de fase após simulação
+    $tipoCompMatch = isset($options['tipocompeticao']) ? (int)$options['tipocompeticao'] : 0;
+    if ($tipoCompMatch === 3) {
+        try {
+            $competicaoObj->verificarEAvancarConferencias($idCompeticao, false);
+        } catch (\Throwable $e) {
+            error_log("PHP Simulador: [ERRO AVANÇO CONFERÊNCIAS CRON] " . $e->getMessage());
+        }
+    } elseif ($tipoCompMatch === 4 && isset($matchInfo['fase']) && (int)$matchInfo['fase'] === 2) {
+        try {
+            $competicaoObj->verificarEAvancarSplit($idCompeticao, false);
+        } catch (\Throwable $e) {
+            error_log("PHP Simulador: [ERRO AVANÇO SPLIT CRON] " . $e->getMessage());
+        }
+    } elseif (isset($matchInfo['fase']) && (int)$matchInfo['fase'] > 2) {
         try {
             $competicaoObj->verificarEAvancarMataMata($idCompeticao, (int)$matchInfo['fase']);
         } catch (\Throwable $e) {
@@ -997,7 +1035,13 @@ foreach ($partidas as $matchInfo) {
             } catch (\Throwable $e) {}
 
             if (!empty($matchInfo['grupo'])) {
-                $faseNome .= " - Grupo " . $matchInfo['grupo'];
+                $grpLive = trim((string)$matchInfo['grupo']);
+                if (isset($options['tipocompeticao']) && (int)$options['tipocompeticao'] === 4) {
+                    $grpLive = ($grpLive === 'T') ? 'Grupo do Título' : (($grpLive === 'R') ? 'Grupo do Rebaixamento' : $grpLive);
+                    $faseNome .= " - " . $grpLive;
+                } else {
+                    $faseNome .= " - Grupo " . $grpLive;
+                }
             }
 
             $liveResult = ConfusaLiveUploader::enviarPartida($hylFile, $nomeCompostoOriginal, $faseNome, $matchInfo['data']);

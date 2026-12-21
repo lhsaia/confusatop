@@ -469,7 +469,7 @@ if (!function_exists('agruparJogosPorRodadaChave')) {
                     $assignedKey = 'fase_' . $shortKey;
                     $type = 'fase';
                 } elseif ($fase === 2) {
-                    $grpKey = ($tipoCompeticao === 2) ? '' : $grupoStr;
+                    $grpKey = ($tipoCompeticao === 2 || $tipoCompeticao === 3) ? '' : $grupoStr;
                     if (!isset($groupRoundState[$grpKey])) {
                         $groupRoundState[$grpKey] = ['round' => 1, 'used' => []];
                     }

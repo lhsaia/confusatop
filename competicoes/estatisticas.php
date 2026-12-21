@@ -29,6 +29,9 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
     $optionsComp = $competicao->getOptions($idCompeticao);
     $tipoCompeticao = isset($optionsComp['tipocompeticao']) ? (int)$optionsComp['tipocompeticao'] : 0;
     $numTeamsComp = isset($optionsComp['numero_times']) ? (int)$optionsComp['numero_times'] : 0;
+    require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/formato_helper.php";
+    $configFormato = normalizarConfigFormato($optionsComp['config_formato'] ?? null, $tipoCompeticao, $ano_competicao);
+    $desempateGrupos = isset($optionsComp['desempate_grupos']) ? $optionsComp['desempate_grupos'] : 'SG,GP,VI,CD';
 
     // Zonas de Cores da Tabela de Classificação
     $zonasTabela = [];
@@ -232,42 +235,44 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
     $stmtFase2Jogos->execute();
     $allFase2 = $stmtFase2Jogos->fetchAll(PDO::FETCH_ASSOC);
 
-    // Detectar quais grupos existem na Fase 2
+    // Detectar quais grupos existem na Fase 2 (para tipos 0 e 2 padrão; tipos 3 e 4 têm lógica dedicada)
     $gruposDetectados = [];
     $clubeGrupoMap = [];
-    foreach ($allFase2 as $j) {
-        $g = trim($j['grupo'] ?? '');
-        if ($g !== '') {
-            if (!in_array($g, $gruposDetectados)) {
-                $gruposDetectados[] = $g;
+    if ($tipoCompeticao !== 3 && $tipoCompeticao !== 4) {
+        foreach ($allFase2 as $j) {
+            $g = trim($j['grupo'] ?? '');
+            if ($g !== '') {
+                if (!in_array($g, $gruposDetectados)) {
+                    $gruposDetectados[] = $g;
+                }
+                if (!empty($j['timeA_id']) && (int)$j['timeA_id'] != 0 && !isset($clubeGrupoMap[(int)$j['timeA_id']])) $clubeGrupoMap[(int)$j['timeA_id']] = $g;
+                if (!empty($j['timeB_id']) && (int)$j['timeB_id'] != 0 && !isset($clubeGrupoMap[(int)$j['timeB_id']])) $clubeGrupoMap[(int)$j['timeB_id']] = $g;
             }
-            if (!empty($j['timeA_id']) && (int)$j['timeA_id'] != 0 && !isset($clubeGrupoMap[(int)$j['timeA_id']])) $clubeGrupoMap[(int)$j['timeA_id']] = $g;
-            if (!empty($j['timeB_id']) && (int)$j['timeB_id'] != 0 && !isset($clubeGrupoMap[(int)$j['timeB_id']])) $clubeGrupoMap[(int)$j['timeB_id']] = $g;
         }
-    }
 
-    // Mapear também diretamente pelos slots atribuídos em competicao_times (ex: Slot A3 -> Grupo A)
-    $stmtTimesSlots = $competicao->carregarListaTimes($idCompeticao);
-    if ($stmtTimesSlots) {
-        while ($rSlot = $stmtTimesSlots->fetch(PDO::FETCH_ASSOC)) {
-            $cod = intval($rSlot['codigo_time']);
-            $sRaw = trim($rSlot['slot'] ?? '');
-            $cIdTeam = 0;
-            if (!empty($rSlot['id_time_portal']) && intval($rSlot['id_time_portal']) > 0) {
-                $cIdTeam = intval($rSlot['id_time_portal']);
-            } else if ($rSlot['has_team'] == 1 || $rSlot['has_team'] == '1') {
-                $cIdTeam = -1 * abs($cod);
-            }
-            if ($cIdTeam != 0 && preg_match('/^([A-Z])\d+$/i', $sRaw, $mG)) {
-                $gL = strtoupper($mG[1]);
-                $clubeGrupoMap[$cIdTeam] = $gL;
-                if (!in_array($gL, $gruposDetectados)) {
-                    $gruposDetectados[] = $gL;
+        // Mapear também diretamente pelos slots atribuídos em competicao_times (ex: Slot A3 -> Grupo A)
+        $stmtTimesSlots = $competicao->carregarListaTimes($idCompeticao);
+        if ($stmtTimesSlots) {
+            while ($rSlot = $stmtTimesSlots->fetch(PDO::FETCH_ASSOC)) {
+                $cod = intval($rSlot['codigo_time']);
+                $sRaw = trim($rSlot['slot'] ?? '');
+                $cIdTeam = 0;
+                if (!empty($rSlot['id_time_portal']) && intval($rSlot['id_time_portal']) > 0) {
+                    $cIdTeam = intval($rSlot['id_time_portal']);
+                } else if ($rSlot['has_team'] == 1 || $rSlot['has_team'] == '1') {
+                    $cIdTeam = -1 * abs($cod);
+                }
+                if ($cIdTeam != 0 && preg_match('/^([A-Z])\d+$/i', $sRaw, $mG)) {
+                    $gL = strtoupper($mG[1]);
+                    $clubeGrupoMap[$cIdTeam] = $gL;
+                    if (!in_array($gL, $gruposDetectados)) {
+                        $gruposDetectados[] = $gL;
+                    }
                 }
             }
         }
+        sort($gruposDetectados);
     }
-    sort($gruposDetectados);
     $temGrupos = !empty($gruposDetectados);
     
     // Inicializar tabela por grupo (ou tabela única se não houver grupos)
@@ -357,12 +362,22 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
     }
     
     $fasesKnockout = [];
+    $jogosConcluidosFase2 = [];
+    $splitGruposJogos = ['T' => [], 'R' => []];
     
     foreach ($jogos as $j) {
         $dataJogo = !empty($j['data']) ? strtotime($j['data']) : time();
         $temPen = ($j['timeA_penaltis'] !== null && $j['timeA_penaltis'] !== '');
         $duracaoSegundos = $temPen ? (150 * 60) : (120 * 60);
         $jaTerminou = (time() >= ($dataJogo + $duracaoSegundos));
+
+        if ($tipoCompeticao === 4 && intval($j['fase']) === 2) {
+            $grpSplit = strtoupper(trim((string)($j['grupo'] ?? '')));
+            if ($grpSplit === 'T' || $grpSplit === 'R') {
+                if (!empty($j['timeA_id'])) $splitGruposJogos[$grpSplit][(int)$j['timeA_id']] = true;
+                if (!empty($j['timeB_id'])) $splitGruposJogos[$grpSplit][(int)$j['timeB_id']] = true;
+            }
+        }
 
         // Se já foi simulado e o tempo real da partida terminou
         if ($j['status'] == 1 && $jaTerminou) {
@@ -373,6 +388,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
             
             // Fase de grupos entra na classificação
             if ($j['fase'] == 2) {
+                $jogosConcluidosFase2[] = $j;
                 $g = trim($j['grupo'] ?? '');
                 if ($temGrupos) {
                     if ($g === '' || !isset($tabelaPorGrupo[$g])) {
@@ -416,17 +432,41 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
     
     // Atualizar saldo de gols e ordenar cada grupo
     foreach ($tabelaPorGrupo as $g => $grupoTab) {
-        foreach ($grupoTab as $idC => $c) {
-            $tabelaPorGrupo[$g][$idC]['sg'] = $tabelaPorGrupo[$g][$idC]['gp'] - $tabelaPorGrupo[$g][$idC]['gc'];
-        }
-        usort($tabelaPorGrupo[$g], function($a, $b) {
-            if ($a['pontos'] != $b['pontos']) return $b['pontos'] - $a['pontos'];
-            if ($a['vitorias'] != $b['vitorias']) return $b['vitorias'] - $a['vitorias'];
-            if ($a['sg'] != $b['sg']) return $b['sg'] - $a['sg'];
-            return $b['gp'] - $a['gp'];
-        });
+        $tabelaPorGrupo[$g] = ordenarClassificacaoPorCriterios($grupoTab, $jogosConcluidosFase2, $desempateGrupos);
     }
     ksort($tabelaPorGrupo);
+
+    // Estruturas específicas de classificação para Tipo 3 (Conferências) e Tipo 4 (Split)
+    $classifConferencias = null;
+    if ($tipoCompeticao === 3) {
+        $divMapConf = resolverMapaDivisoesConferencias($db, $idCompeticao, $optionsComp, $configFormato);
+        $classifConferencias = calcularClassificacaoConferencias($jogosConcluidosFase2, $divMapConf, $clubes, $desempateGrupos);
+    }
+
+    $splitAtivo = false;
+    $tabelaSplitGeral = [];
+    $tabelaSplitTitulo = [];
+    $tabelaSplitRebaixamento = [];
+    if ($tipoCompeticao === 4) {
+        $tabelaSplitGeral = isset($tabelaPorGrupo['']) ? $tabelaPorGrupo[''] : [];
+        $idsTop = !empty($configFormato['split_grupos']['T']) ? array_map('intval', $configFormato['split_grupos']['T']) : array_keys($splitGruposJogos['T']);
+        $idsBot = !empty($configFormato['split_grupos']['R']) ? array_map('intval', $configFormato['split_grupos']['R']) : array_keys($splitGruposJogos['R']);
+        if (!empty($idsTop) || !empty($idsBot)) {
+            $splitAtivo = true;
+            $topMap = array_flip($idsTop);
+            $botMap = array_flip($idsBot);
+            foreach ($tabelaSplitGeral as $rowS) {
+                $tidS = intval($rowS['id']);
+                if (isset($topMap[$tidS])) {
+                    $tabelaSplitTitulo[] = $rowS;
+                } elseif (isset($botMap[$tidS])) {
+                    $tabelaSplitRebaixamento[] = $rowS;
+                }
+            }
+            $tabelaSplitTitulo = ordenarClassificacaoPorCriterios($tabelaSplitTitulo, $jogosConcluidosFase2, $desempateGrupos);
+            $tabelaSplitRebaixamento = ordenarClassificacaoPorCriterios($tabelaSplitRebaixamento, $jogosConcluidosFase2, $desempateGrupos);
+        }
+    }
     
     // 5. Escanear arquivos de partidas e consolidar estatísticas de jogadores (apenas de jogos encerrados no tempo real)
     $playerStats = [];
@@ -898,8 +938,313 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
         
         <!-- Conteúdo 1: Classificação -->
         <div class="tab-content active" id="tab-classificacao">
-            <?php
-            if ($temGrupos):
+            <?php if ($tipoCompeticao === 3 && $classifConferencias !== null): ?>
+                <div class="group-tabs">
+                    <button class="group-tab-btn active" data-group="conf-view-divisoes">Por Divisão</button>
+                    <button class="group-tab-btn" data-group="conf-view-conferencias">Por Conferência</button>
+                </div>
+
+                <!-- Visão por Divisão -->
+                <div class="group-content active" id="conf-view-divisoes">
+                    <div class="conf-grid-2">
+                        <?php foreach (['1' => ['A', 'B'], '2' => ['C', 'D']] as $confKey => $divKeys):
+                            $confInfo = $configFormato['conferencias'][$confKey];
+                        ?>
+                        <div class="conf-card-block">
+                            <h3 class="conf-card-title"><?php echo htmlspecialchars($confInfo['nome']); ?></h3>
+                            <?php foreach ($divKeys as $dk):
+                                $divNome = $confInfo['divisoes'][$dk] ?? ('Divisão ' . $dk);
+                                $divRows = $classifConferencias['divisoes'][$dk] ?? [];
+                            ?>
+                                <h4 class="conf-div-title"><?php echo htmlspecialchars($divNome); ?></h4>
+                                <div class="stats-table-wrapper">
+                                    <table class="stats-table">
+                                        <thead>
+                                            <tr>
+                                                <th class="pos-col">#</th>
+                                                <th style="text-align: left;">Time</th>
+                                                <th>P</th>
+                                                <th>J</th>
+                                                <th>V</th>
+                                                <th>E</th>
+                                                <th>D</th>
+                                                <th>GP</th>
+                                                <th>GC</th>
+                                                <th>SG</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <?php $posDiv = 1; foreach ($divRows as $team):
+                                                $seedBadge = '';
+                                                if (!empty($team['lider_divisao'])) {
+                                                    $seedBadge = '<span class="badge-seed-div">#' . intval($team['seed']) . ' Div</span>';
+                                                } elseif (!empty($team['wild_card'])) {
+                                                    $seedBadge = '<span class="badge-seed-wc">#' . intval($team['seed']) . ' WC</span>';
+                                                }
+                                            ?>
+                                            <tr>
+                                                <td class="pos-col"><?php echo $posDiv++; ?>º</td>
+                                                <td class="team-col">
+                                                    <div class="team-cell">
+                                                        <img class="team-logo" src="/images/escudos/<?php echo htmlspecialchars($team['escudo'] ?: '0.png'); ?>" alt="Escudo" />
+                                                        <span><?php echo htmlspecialchars($team['nome']); ?></span>
+                                                        <?php echo $seedBadge; ?>
+                                                    </div>
+                                                </td>
+                                                <td class="pts-col"><?php echo $team['pontos']; ?></td>
+                                                <td><?php echo $team['jogos']; ?></td>
+                                                <td><?php echo $team['vitorias']; ?></td>
+                                                <td><?php echo $team['empates']; ?></td>
+                                                <td><?php echo $team['derrotas']; ?></td>
+                                                <td><?php echo $team['gp']; ?></td>
+                                                <td><?php echo $team['gc']; ?></td>
+                                                <td><?php echo ($team['sg'] > 0 ? '+' : '') . $team['sg']; ?></td>
+                                            </tr>
+                                            <?php endforeach; ?>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+
+                <!-- Visão por Conferência -->
+                <div class="group-content" id="conf-view-conferencias">
+                    <div class="conf-grid-2">
+                        <?php foreach (['1', '2'] as $confKey):
+                            $confInfo = $configFormato['conferencias'][$confKey];
+                            $confRows = $classifConferencias['conferencias'][$confKey] ?? [];
+                        ?>
+                        <div class="conf-card-block">
+                            <h3 class="conf-card-title"><?php echo htmlspecialchars($confInfo['nome']); ?> (Classificação Playoffs)</h3>
+                            <div class="stats-table-wrapper">
+                                <table class="stats-table">
+                                    <thead>
+                                        <tr>
+                                            <th class="pos-col">#</th>
+                                            <th style="text-align: left;">Time</th>
+                                            <th>P</th>
+                                            <th>J</th>
+                                            <th>V</th>
+                                            <th>E</th>
+                                            <th>D</th>
+                                            <th>GP</th>
+                                            <th>GC</th>
+                                            <th>SG</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php $posConf = 1; foreach ($confRows as $team):
+                                            $divTag = '<span class="badge-div-tag">' . htmlspecialchars($team['divisao']) . '</span>';
+                                            $seedBadge = '';
+                                            if (!empty($team['lider_divisao'])) {
+                                                $seedBadge = '<span class="badge-seed-div">#' . intval($team['seed']) . ' Div</span>';
+                                            } elseif (!empty($team['wild_card'])) {
+                                                $seedBadge = '<span class="badge-seed-wc">#' . intval($team['seed']) . ' WC</span>';
+                                            }
+                                        ?>
+                                        <tr>
+                                            <td class="pos-col"><?php echo $posConf++; ?>º</td>
+                                            <td class="team-col">
+                                                <div class="team-cell">
+                                                    <img class="team-logo" src="/images/escudos/<?php echo htmlspecialchars($team['escudo'] ?: '0.png'); ?>" alt="Escudo" />
+                                                    <span><?php echo htmlspecialchars($team['nome']); ?></span>
+                                                    <?php echo $divTag . $seedBadge; ?>
+                                                </div>
+                                            </td>
+                                            <td class="pts-col"><?php echo $team['pontos']; ?></td>
+                                            <td><?php echo $team['jogos']; ?></td>
+                                            <td><?php echo $team['vitorias']; ?></td>
+                                            <td><?php echo $team['empates']; ?></td>
+                                            <td><?php echo $team['derrotas']; ?></td>
+                                            <td><?php echo $team['gp']; ?></td>
+                                            <td><?php echo $team['gc']; ?></td>
+                                            <td><?php echo ($team['sg'] > 0 ? '+' : '') . $team['sg']; ?></td>
+                                        </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            <?php elseif ($tipoCompeticao === 4): ?>
+                <?php if (!$splitAtivo):
+                    $totalSplit = count($tabelaSplitGeral);
+                    $halfSplit = intdiv($totalSplit, 2);
+                ?>
+                    <div class="stats-table-wrapper">
+                        <table class="stats-table">
+                            <thead>
+                                <tr>
+                                    <th class="pos-col">#</th>
+                                    <th style="text-align: left;">Time</th>
+                                    <th>P</th>
+                                    <th>J</th>
+                                    <th>V</th>
+                                    <th>E</th>
+                                    <th>D</th>
+                                    <th>GP</th>
+                                    <th>GC</th>
+                                    <th>SG</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php $pos = 1; foreach ($tabelaSplitGeral as $team):
+                                    $zonaInfo = $getZonaPosicao($pos, $totalSplit);
+                                    $posClass = $zonaInfo ? 'has-custom-zone' : '';
+                                    $posStyle = $zonaInfo ? ('border-left-color: ' . htmlspecialchars($zonaInfo['cor']) . '; color: ' . htmlspecialchars($zonaInfo['cor']) . ';') : '';
+                                ?>
+                                <tr>
+                                    <td class="pos-col <?php echo $posClass; ?>" style="<?php echo $posStyle; ?>"><?php echo $pos; ?>º</td>
+                                    <td class="team-col">
+                                        <div class="team-cell">
+                                            <img class="team-logo" src="/images/escudos/<?php echo htmlspecialchars($team['escudo'] ?: '0.png'); ?>" alt="Escudo" />
+                                            <span><?php echo htmlspecialchars($team['nome']); ?></span>
+                                        </div>
+                                    </td>
+                                    <td class="pts-col"><?php echo $team['pontos']; ?></td>
+                                    <td><?php echo $team['jogos']; ?></td>
+                                    <td><?php echo $team['vitorias']; ?></td>
+                                    <td><?php echo $team['empates']; ?></td>
+                                    <td><?php echo $team['derrotas']; ?></td>
+                                    <td><?php echo $team['gp']; ?></td>
+                                    <td><?php echo $team['gc']; ?></td>
+                                    <td><?php echo ($team['sg'] > 0 ? '+' : '') . $team['sg']; ?></td>
+                                </tr>
+                                <?php if ($halfSplit >= 2 && $pos === $halfSplit): ?>
+                                <tr class="split-divider-row">
+                                    <td colspan="10">▲ Grupo do Título (1º ao <?php echo $halfSplit; ?>º) &nbsp;•&nbsp; ▼ Grupo do Rebaixamento (<?php echo ($halfSplit + 1); ?>º ao <?php echo $totalSplit; ?>º)</td>
+                                </tr>
+                                <?php endif; ?>
+                                <?php $pos++; endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php else:
+                    $totalSplitAll = count($tabelaSplitTitulo) + count($tabelaSplitRebaixamento);
+                    $halfCount = count($tabelaSplitTitulo);
+                ?>
+                    <div class="split-section-block">
+                        <h3 class="split-section-title titulo">
+                            <span class="material-symbols-outlined">emoji_events</span>
+                            Grupo do Título (1º ao <?php echo $halfCount; ?>º)
+                        </h3>
+                        <div class="stats-table-wrapper">
+                            <table class="stats-table">
+                                <thead>
+                                    <tr>
+                                        <th class="pos-col">#</th>
+                                        <th style="text-align: left;">Time</th>
+                                        <th>P</th>
+                                        <th>J</th>
+                                        <th>V</th>
+                                        <th>E</th>
+                                        <th>D</th>
+                                        <th>GP</th>
+                                        <th>GC</th>
+                                        <th>SG</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php $pos = 1; foreach ($tabelaSplitTitulo as $team):
+                                        $zonaInfo = $getZonaPosicao($pos, $totalSplitAll);
+                                        $posClass = $zonaInfo ? 'has-custom-zone' : '';
+                                        $posStyle = $zonaInfo ? ('border-left-color: ' . htmlspecialchars($zonaInfo['cor']) . '; color: ' . htmlspecialchars($zonaInfo['cor']) . ';') : '';
+                                    ?>
+                                    <tr>
+                                        <td class="pos-col <?php echo $posClass; ?>" style="<?php echo $posStyle; ?>"><?php echo $pos++; ?>º</td>
+                                        <td class="team-col">
+                                            <div class="team-cell">
+                                                <img class="team-logo" src="/images/escudos/<?php echo htmlspecialchars($team['escudo'] ?: '0.png'); ?>" alt="Escudo" />
+                                                <span><?php echo htmlspecialchars($team['nome']); ?></span>
+                                            </div>
+                                        </td>
+                                        <td class="pts-col"><?php echo $team['pontos']; ?></td>
+                                        <td><?php echo $team['jogos']; ?></td>
+                                        <td><?php echo $team['vitorias']; ?></td>
+                                        <td><?php echo $team['empates']; ?></td>
+                                        <td><?php echo $team['derrotas']; ?></td>
+                                        <td><?php echo $team['gp']; ?></td>
+                                        <td><?php echo $team['gc']; ?></td>
+                                        <td><?php echo ($team['sg'] > 0 ? '+' : '') . $team['sg']; ?></td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="split-section-block">
+                        <h3 class="split-section-title rebaixamento">
+                            <span class="material-symbols-outlined">south</span>
+                            Grupo do Rebaixamento (<?php echo ($halfCount + 1); ?>º ao <?php echo $totalSplitAll; ?>º)
+                        </h3>
+                        <div class="stats-table-wrapper">
+                            <table class="stats-table">
+                                <thead>
+                                    <tr>
+                                        <th class="pos-col">#</th>
+                                        <th style="text-align: left;">Time</th>
+                                        <th>P</th>
+                                        <th>J</th>
+                                        <th>V</th>
+                                        <th>E</th>
+                                        <th>D</th>
+                                        <th>GP</th>
+                                        <th>GC</th>
+                                        <th>SG</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <?php $pos = $halfCount + 1; foreach ($tabelaSplitRebaixamento as $team):
+                                        $zonaInfo = $getZonaPosicao($pos, $totalSplitAll);
+                                        $posClass = $zonaInfo ? 'has-custom-zone' : '';
+                                        $posStyle = $zonaInfo ? ('border-left-color: ' . htmlspecialchars($zonaInfo['cor']) . '; color: ' . htmlspecialchars($zonaInfo['cor']) . ';') : '';
+                                    ?>
+                                    <tr>
+                                        <td class="pos-col <?php echo $posClass; ?>" style="<?php echo $posStyle; ?>"><?php echo $pos++; ?>º</td>
+                                        <td class="team-col">
+                                            <div class="team-cell">
+                                                <img class="team-logo" src="/images/escudos/<?php echo htmlspecialchars($team['escudo'] ?: '0.png'); ?>" alt="Escudo" />
+                                                <span><?php echo htmlspecialchars($team['nome']); ?></span>
+                                            </div>
+                                        </td>
+                                        <td class="pts-col"><?php echo $team['pontos']; ?></td>
+                                        <td><?php echo $team['jogos']; ?></td>
+                                        <td><?php echo $team['vitorias']; ?></td>
+                                        <td><?php echo $team['empates']; ?></td>
+                                        <td><?php echo $team['derrotas']; ?></td>
+                                        <td><?php echo $team['gp']; ?></td>
+                                        <td><?php echo $team['gc']; ?></td>
+                                        <td><?php echo ($team['sg'] > 0 ? '+' : '') . $team['sg']; ?></td>
+                                    </tr>
+                                    <?php endforeach; ?>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                <?php endif; ?>
+
+                <?php if (!empty($zonasTabela)): ?>
+                <div class="table-legend-container">
+                    <?php foreach ($zonasTabela as $z): ?>
+                        <div class="table-legend-item">
+                            <span class="table-legend-color" style="background-color: <?php echo htmlspecialchars($z['cor'] ?? '#10b981'); ?>;"></span>
+                            <span>
+                                <?php 
+                                $rangeTxt = (isset($z['de']) && isset($z['ate']) && $z['de'] != $z['ate']) ? "{$z['de']}º a {$z['ate']}º" : (isset($z['de']) ? "{$z['de']}º" : "");
+                                echo htmlspecialchars(trim(($rangeTxt ? "({$rangeTxt}) " : "") . ($z['descricao'] ?? ''))); 
+                                ?>
+                            </span>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <?php endif; ?>
+            <?php elseif ($temGrupos):
                 $firstGroup = true;
             ?>
                 <!-- Sub-abas de Grupos -->
@@ -1085,7 +1430,8 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                     }
                     unset($partidasDaFase);
                     // Determinar se há BYEs no chaveamento de mata-mata
-                    $primeiraFaseId = array_key_first($fasesKnockout);
+                    $fasesKeysTmp = array_keys($fasesKnockout);
+                    $primeiraFaseId = !empty($fasesKeysTmp) ? $fasesKeysTmp[0] : null;
                     $listaByesPrimeiraFase = [];
                     if ($tipoCompeticao == 1 && !empty($primeiraFaseId) && !empty($fasesKnockout[$primeiraFaseId])) {
                         // Coletar todos os times que estão jogando na primeira fase
@@ -1160,10 +1506,10 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                         10 => "32-avos de Final",
                         9  => "16-avos de Final",
                         3  => "Oitavas de Final",
-                        4  => "Quartas de Final",
-                        5  => "Semifinal",
+                        4  => ($tipoCompeticao === 3 ? "Semifinais de Conferência" : "Quartas de Final"),
+                        5  => ($tipoCompeticao === 3 ? "Finais de Conferência" : "Semifinal"),
                         6  => "Decisão do 3º Lugar",
-                        8  => "Final"
+                        8  => ($tipoCompeticao === 3 ? "Grande Final" : "Final")
                     ];
 
                     $nextFaseMap = [
@@ -1349,7 +1695,22 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                                     </div>
                                     <div class="bracket-match-info" style="display: flex; justify-content: space-between; align-items: center;">
                                         <div>
-                                            <span style="font-weight: 700; color: #0284c7;">Jogo #<?php echo $jogoNum; ?></span>
+                                            <?php
+                                            $jogoLabelHtml = "Jogo #" . $jogoNum;
+                                            if ($tipoCompeticao === 3) {
+                                                $gChaveNum = intval($partida['grupo'] ?? 0);
+                                                if ($faseId == 4) {
+                                                    $cNameCard = ($gChaveNum <= 2) ? $configFormato['conferencias']['1']['nome'] : $configFormato['conferencias']['2']['nome'];
+                                                    $jogoLabelHtml = htmlspecialchars($cNameCard) . " • Semi #" . (($gChaveNum % 2 === 1) ? 1 : 2);
+                                                } elseif ($faseId == 5) {
+                                                    $cNameCard = ($idxMatch === 0) ? $configFormato['conferencias']['1']['nome'] : $configFormato['conferencias']['2']['nome'];
+                                                    $jogoLabelHtml = "Final " . htmlspecialchars($cNameCard);
+                                                } elseif ($faseId == 8) {
+                                                    $jogoLabelHtml = "Grande Final";
+                                                }
+                                            }
+                                            ?>
+                                            <span style="font-weight: 700; color: #0284c7;"><?php echo $jogoLabelHtml; ?></span>
                                             <?php if($podeRevelar && $temPenaltis): ?>
                                                 <span style="color: #0284c7; font-weight: 600; font-size: 0.78rem;"> • Pên: <?php echo $pA . " × " . $pB; ?></span>
                                             <?php elseif(!empty($partida['data'])): ?>

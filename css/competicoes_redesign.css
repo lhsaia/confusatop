@@ -295,6 +295,14 @@ body {
   transition: all 0.2s ease !important;
 }
 
+.thumb.trofeu-hidden {
+  display: none !important;
+}
+
+.file-input-hidden {
+  display: none !important;
+}
+
 .bandeira {
   height: 18px !important;
   width: auto !important;
@@ -499,9 +507,46 @@ hr {
 
 .imageUpload {
   display: flex !important;
+  flex-direction: column !important;
   justify-content: center !important;
   align-items: center !important;
+  gap: 4px !important;
   width: 100% !important;
+}
+
+.btn-upload-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 8px;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.08);
+  border: 1px solid rgba(2, 132, 199, 0.35);
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: auto !important;
+  max-width: 110px !important;
+  flex-shrink: 0;
+  margin-bottom: 0;
+  transition: all 0.2s ease;
+}
+
+.btn-upload-inline:hover {
+  background: #0284c7;
+  color: #ffffff;
+  border-color: #0284c7;
+}
+
+.btn-upload-inline.has-file {
+  color: #047857;
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.45);
 }
 
 /* ==========================================================================
@@ -656,15 +701,19 @@ hr {
     max-width: 100% !important;
   }
 
-  /* Segundo td (Logo) */
-  #tabelaPrincipal tbody tr td:nth-child(2) .imageUpload {
+  /* Segundo e Terceiro td (Logo e Troféu) */
+  #tabelaPrincipal tbody tr td:nth-child(2) .imageUpload,
+  #tabelaPrincipal tbody tr td:nth-child(3) .imageUpload {
     margin-left: auto !important;
     display: flex !important;
-    align-items: center !important;
-    justify-content: flex-end !important;
+    flex-direction: column !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    gap: 4px !important;
   }
 
-  #tabelaPrincipal tbody tr td:nth-child(2) .thumb {
+  #tabelaPrincipal tbody tr td:nth-child(2) .thumb,
+  #tabelaPrincipal tbody tr td:nth-child(3) .thumb {
     height: 36px !important;
     width: 36px !important;
     border-radius: 6px !important;

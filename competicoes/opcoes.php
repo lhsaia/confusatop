@@ -29,8 +29,10 @@ $logo_competicao = $info['logo'];
 $options = $competicao->getOptions($idCompeticao);
 
 require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/calendario_helper.php";
+require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/formato_helper.php";
 $datasRodadasCfg = normalizarDatasRodadas(isset($options['datas_rodadas']) ? $options['datas_rodadas'] : null);
 $modoCalendarioAtual = $datasRodadasCfg['modo'];
+$configFormato = normalizarConfigFormato(isset($options['config_formato']) ? $options['config_formato'] : null, isset($options['tipocompeticao']) ? intval($options['tipocompeticao']) : 0, $ano_competicao);
 
 $totalJogosGerados = 0;
 $totalJogosSimulados = 0;
@@ -285,6 +287,8 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 			<option value='0' <?php echo ($options['tipocompeticao']==0?"selected":"")?>>Misto (Grupos + Mata-mata)</option>
 			<option value='1' <?php echo ($options['tipocompeticao']==1?"selected":"")?>>Mata-mata</option>
 			<option value='2' <?php echo ($options['tipocompeticao']==2?"selected":"")?>>Pontos Corridos</option>
+			<option value='3' <?php echo ($options['tipocompeticao']==3?"selected":"")?>>Conferências + Playoffs (Estilo EUA)</option>
+			<option value='4' <?php echo ($options['tipocompeticao']==4?"selected":"")?>>Pontos Corridos com Split (Título / Rebaixamento)</option>
 		</select>
 
 		<!-- Configurações específicas para Torneio Misto (Fase de Grupos + Mata-Mata) -->
@@ -356,6 +360,83 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 			</select>
 		</div>
 
+		<!-- Configurações específicas para Conferências + Playoffs -->
+		<div id="secao_conferencias" style="<?php echo ($options['tipocompeticao']==3 ? '' : 'display:none;'); ?> background: rgba(2, 132, 199, 0.04); border: 1px dashed rgba(2, 132, 199, 0.25); border-radius: 8px; padding: 15px; margin-top: 15px;">
+			<small id="aviso_conferencias" style="color: #64748b; font-size: 0.84rem; display: block; margin-bottom: 12px;"></small>
+
+			<div style="display: flex; gap: 15px; flex-wrap: wrap;">
+				<div style="flex: 1; min-width: 220px;">
+					<label for='input_conf1_nome' style="margin-top:0;">Nome da Conferência 1</label>
+					<input type='text' id='input_conf1_nome' maxlength='60' value='<?php echo htmlspecialchars($configFormato['conferencias']['1']['nome']); ?>'/>
+					<div style="display: flex; gap: 10px; margin-top: 8px;">
+						<div style="flex:1;">
+							<label for='input_conf1_divA' style="margin-top:0; font-size:0.8rem;">Divisão A</label>
+							<input type='text' id='input_conf1_divA' maxlength='45' value='<?php echo htmlspecialchars($configFormato['conferencias']['1']['divisoes']['A']); ?>'/>
+						</div>
+						<div style="flex:1;">
+							<label for='input_conf1_divB' style="margin-top:0; font-size:0.8rem;">Divisão B</label>
+							<input type='text' id='input_conf1_divB' maxlength='45' value='<?php echo htmlspecialchars($configFormato['conferencias']['1']['divisoes']['B']); ?>'/>
+						</div>
+					</div>
+				</div>
+				<div style="flex: 1; min-width: 220px;">
+					<label for='input_conf2_nome' style="margin-top:0;">Nome da Conferência 2</label>
+					<input type='text' id='input_conf2_nome' maxlength='60' value='<?php echo htmlspecialchars($configFormato['conferencias']['2']['nome']); ?>'/>
+					<div style="display: flex; gap: 10px; margin-top: 8px;">
+						<div style="flex:1;">
+							<label for='input_conf2_divC' style="margin-top:0; font-size:0.8rem;">Divisão C</label>
+							<input type='text' id='input_conf2_divC' maxlength='45' value='<?php echo htmlspecialchars($configFormato['conferencias']['2']['divisoes']['C']); ?>'/>
+						</div>
+						<div style="flex:1;">
+							<label for='input_conf2_divD' style="margin-top:0; font-size:0.8rem;">Divisão D</label>
+							<input type='text' id='input_conf2_divD' maxlength='45' value='<?php echo htmlspecialchars($configFormato['conferencias']['2']['divisoes']['D']); ?>'/>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<div style="display: flex; gap: 15px; flex-wrap: wrap; margin-top: 14px;">
+				<div style="flex: 1; min-width: 220px;">
+					<label for='input_conf_cruzamento' style="margin-top:0;">Cruzamento Interconferência (1x por temporada)</label>
+					<select id='input_conf_cruzamento'>
+						<option value='padrao' <?php echo ($configFormato['cruzamento_interconf']==='padrao' ? 'selected' : ''); ?>>Padrão (Divisão A × C e Divisão B × D)</option>
+						<option value='alternado' <?php echo ($configFormato['cruzamento_interconf']==='alternado' ? 'selected' : ''); ?>>Alternado (Divisão A × D e Divisão B × C)</option>
+					</select>
+					<small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 4px;">Alterne entre Padrão e Alternado de um ano para o outro.</small>
+				</div>
+				<div style="flex: 1; min-width: 220px;">
+					<label for='input_conf_final_mando' style="margin-top:0;">Mando de Campo da Grande Final (Jogo Único)</label>
+					<select id='input_conf_final_mando'>
+						<option value='neutro' <?php echo ($configFormato['final_mando']==='neutro' ? 'selected' : ''); ?>>Campo Neutro (Estádio sorteado / Capacidade da Final)</option>
+						<option value='melhor_seed' <?php echo ($configFormato['final_mando']==='melhor_seed' ? 'selected' : ''); ?>>Casa do Melhor Seed (Melhor campanha geral)</option>
+					</select>
+					<small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 4px;">Nas Semifinais e Finais de Conferência, o melhor seed sempre joga em casa.</small>
+				</div>
+			</div>
+
+			<label class="checkbox-label" for='input_conf_avanco_auto' style="margin-top: 12px;">
+				<input type='checkbox' id='input_conf_avanco_auto' <?php echo (!empty($configFormato['avanco_automatico']) ? 'checked' : ''); ?> />
+				Gerar Playoffs e avançar fases automaticamente ao término no tempo real (botão manual também disponível)
+			</label>
+		</div>
+
+		<!-- Configurações específicas para Pontos Corridos com Split -->
+		<div id="secao_split" style="<?php echo ($options['tipocompeticao']==4 ? '' : 'display:none;'); ?> background: rgba(2, 132, 199, 0.04); border: 1px dashed rgba(2, 132, 199, 0.25); border-radius: 8px; padding: 15px; margin-top: 15px;">
+			<small id="aviso_split" style="color: #64748b; font-size: 0.84rem; display: block; margin-bottom: 12px;"></small>
+
+			<label for='input_split_turnos' style="margin-top:0;">Turnos da 2ª Fase (Pós-Split)</label>
+			<select id='input_split_turnos'>
+				<option value='1' <?php echo ($configFormato['turnos_pos_split']==1 ? 'selected' : ''); ?>>1 Turno (Returno dividido com inversão de mandos)</option>
+				<option value='2' <?php echo ($configFormato['turnos_pos_split']==2 ? 'selected' : ''); ?>>2 Turnos (Ida e Volta dentro de cada metade)</option>
+			</select>
+			<small style="color: #64748b; font-size: 0.78rem; display: block; margin-top: 4px;">A 1ª Fase é disputada em turno único (todos contra todos) e os pontos acumulam na 2ª Fase.</small>
+
+			<label class="checkbox-label" for='input_split_avanco_auto' style="margin-top: 12px;">
+				<input type='checkbox' id='input_split_avanco_auto' <?php echo (!empty($configFormato['avanco_automatico']) ? 'checked' : ''); ?> />
+				Gerar 2ª Fase (Split) automaticamente ao término do 1º turno no tempo real (botão manual também disponível)
+			</label>
+		</div>
+
 		<label class="checkbox-label" for='input_subirjogoslive' style="margin-top: 15px;">
 			<input type='checkbox' name='input_subirjogoslive' id='input_subirjogoslive' <?php echo ($options['subir_live']?"checked":"")?> />
 			Subir jogos no Live?
@@ -418,7 +499,7 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 			</div>
 		</div>
 
-		<div id="secao_desempate_matamata" style="<?php echo ($options['tipocompeticao'] == 2 ? 'display:none;' : ''); ?>">
+		<div id="secao_desempate_matamata" style="<?php echo (in_array((int)$options['tipocompeticao'], [2, 4], true) ? 'display:none;' : ''); ?>">
 			<label for='input_criteriosdesempate'>Critérios de desempate (Mata-mata)</label>
 			<select name='input_criteriosdesempate' id='input_criteriosdesempate'>
 				<option value='0' <?php echo ($options['criteriodesempate']==0?"selected":"")?>>Prorrogação e pênaltis</option>
@@ -1027,6 +1108,26 @@ $(document).ready(function($){
 		} else {
 			$("#aviso_capacidade_grupos").css("color", "#64748b").html("Capacidade dos grupos: <strong id='val_capacidade_grupos'>" + cap + "</strong> times (Grupos x Times por grupo).");
 		}
+
+		// Validação informativa para Conferências (múltiplo de 4, mínimo 8)
+		if (nTimes < 8 || nTimes % 4 !== 0) {
+			$("#aviso_conferencias").css("color", "#ef4444").html("Atenção: O formato Conferências exige número de times múltiplo de 4 e mínimo de 8 times (atual: <strong>" + nTimes + "</strong>).");
+		} else {
+			let nPorDiv = nTimes / 4;
+			let rodadasDivTurno = (nPorDiv % 2 === 0) ? (nPorDiv - 1) : nPorDiv;
+			let totalRodReg = (rodadasDivTurno * 2) + (2 * nPorDiv);
+			let totalJogosTime = (4 * nPorDiv) - 2;
+			let rodText = (totalRodReg === totalJogosTime) ? (totalRodReg + " rodadas") : (totalJogosTime + " jogos em " + totalRodReg + " rodadas");
+			$("#aviso_conferencias").css("color", "#64748b").html("Estrutura: <strong>2 Conferências × 2 Divisões × " + nPorDiv + " times</strong> (" + rodText + " na Temporada Regular + Playoffs com 4 times por conferência).");
+		}
+
+		// Validação informativa para Split (número par, mínimo 4)
+		if (nTimes < 4 || nTimes % 2 !== 0) {
+			$("#aviso_split").css("color", "#ef4444").html("Atenção: O formato Split exige número par de times e mínimo de 4 times (atual: <strong>" + nTimes + "</strong>).");
+		} else {
+			let metade = nTimes / 2;
+			$("#aviso_split").css("color", "#64748b").html("Estrutura: <strong>1º Turno Geral (" + (nTimes - 1) + " rodadas)</strong> → Divisão em <strong>Grupo do Título (" + metade + " times)</strong> e <strong>Grupo do Rebaixamento (" + metade + " times)</strong>.");
+		}
 	}
 
 	$("#input_numgrupos, #input_timesporgrupo, #input_numerotimes").on("input change", function(){
@@ -1036,22 +1137,25 @@ $(document).ready(function($){
 
 	$("#input_tipocompeticao").on("change", function(){
 		let tipo = $(this).val();
+		$("#secao_misto, #secao_matamata, #secao_pontoscorridos, #secao_conferencias, #secao_split").slideUp(200);
 		if(tipo == "0"){
 			$("#secao_misto").slideDown(200);
-			$("#secao_matamata").slideUp(200);
-			$("#secao_pontoscorridos").slideUp(200);
 			$("#secao_desempate_grupos").slideDown(200);
 			$("#secao_desempate_matamata").slideDown(200);
 		} else if(tipo == "1"){
-			$("#secao_misto").slideUp(200);
 			$("#secao_matamata").slideDown(200);
-			$("#secao_pontoscorridos").slideUp(200);
 			$("#secao_desempate_grupos").slideUp(200);
 			$("#secao_desempate_matamata").slideDown(200);
 		} else if(tipo == "2"){
-			$("#secao_misto").slideUp(200);
-			$("#secao_matamata").slideUp(200);
 			$("#secao_pontoscorridos").slideDown(200);
+			$("#secao_desempate_grupos").slideDown(200);
+			$("#secao_desempate_matamata").slideUp(200);
+		} else if(tipo == "3"){
+			$("#secao_conferencias").slideDown(200);
+			$("#secao_desempate_grupos").slideDown(200);
+			$("#secao_desempate_matamata").slideDown(200);
+		} else if(tipo == "4"){
+			$("#secao_split").slideDown(200);
 			$("#secao_desempate_grupos").slideDown(200);
 			$("#secao_desempate_matamata").slideUp(200);
 		}
@@ -1633,6 +1737,44 @@ $(document).ready(function($){
 			let idaVolta = ($("#input_matamata_formato").val() == "1");
 			let finalUnica = $("#input_finalunica_matamata").is(":checked");
 			addKnockoutPhasesToList(list, bracketSize, idaVolta, finalUnica, 'Mata-Mata');
+		} else if (tipoComp == "3") {
+			let nPorDiv = Math.max(2, Math.floor(numTeams / 4));
+			let rodadasDivTurno = (nPorDiv % 2 === 0) ? (nPorDiv - 1) : nPorDiv;
+			let totalRodReg = (rodadasDivTurno * 2) + (2 * nPorDiv);
+			for (let r = 1; r <= totalRodReg; r++) {
+				list.push({
+					tipo: 'rodada',
+					chave: String(r),
+					label: 'Rodada ' + r,
+					grupoLabel: 'Temporada Regular'
+				});
+			}
+			list.push({ tipo: 'fase', chave: '4_ida', label: 'Semifinais de Conferência', grupoLabel: 'Playoffs' });
+			list.push({ tipo: 'fase', chave: '5_ida', label: 'Finais de Conferência', grupoLabel: 'Playoffs' });
+			list.push({ tipo: 'fase', chave: '8_ida', label: 'Grande Final', grupoLabel: 'Playoffs' });
+		} else if (tipoComp == "4") {
+			let rodadasF1 = (numTeams % 2 === 0) ? (numTeams - 1) : numTeams;
+			for (let r = 1; r <= rodadasF1; r++) {
+				list.push({
+					tipo: 'rodada',
+					chave: String(r),
+					label: 'Rodada ' + r,
+					grupoLabel: '1ª Fase (Geral)'
+				});
+			}
+			let metade = Math.max(2, Math.floor(numTeams / 2));
+			let turnosSplit = parseInt($("#input_split_turnos").val(), 10) === 2 ? 2 : 1;
+			let rodadasTurnoF2 = (metade % 2 === 0) ? (metade - 1) : metade;
+			let totalRodadasF2 = rodadasTurnoF2 * turnosSplit;
+			for (let r2 = 1; r2 <= totalRodadasF2; r2++) {
+				let rNum = rodadasF1 + r2;
+				list.push({
+					tipo: 'rodada',
+					chave: String(rNum),
+					label: 'Rodada ' + rNum,
+					grupoLabel: '2ª Fase (Split)'
+				});
+			}
 		} else {
 			let numGrupos = Math.max(1, parseInt($("#input_numgrupos").val(), 10) || 4);
 			let timesPorGrupo = Math.max(2, parseInt($("#input_timesporgrupo").val(), 10) || 4);
@@ -1757,7 +1899,7 @@ $(document).ready(function($){
 		toggleModoCalendarioUI();
 	});
 
-	$("#input_numerotimes, #input_tipocompeticao, #input_numgrupos, #input_timesporgrupo, #input_preliminar_formato, #input_turnosgrupos, #input_matamata_formato_misto, #input_finalunica, #input_matamata_formato, #input_finalunica_matamata, #input_turnospontoscorridos").on("change input", function(){
+	$("#input_numerotimes, #input_tipocompeticao, #input_numgrupos, #input_timesporgrupo, #input_preliminar_formato, #input_turnosgrupos, #input_matamata_formato_misto, #input_finalunica, #input_matamata_formato, #input_finalunica_matamata, #input_turnospontoscorridos, #input_split_turnos").on("change input", function(){
 		if (($('input[name="input_modo_calendario"]:checked').val() || 'automatico') === 'personalizado') {
 			renderDatasRodadas();
 		}
@@ -1947,7 +2089,45 @@ $(document).ready(function($){
 			final_unica = $("#input_finalunica_matamata").prop("checked") * 1;
 		} else if (tipo_competicao == "2") { // Pontos Corridos
 			turnos_pontos_corridos = parseInt($("#input_turnospontoscorridos").val()) || 2;
+		} else if (tipo_competicao == "3") { // Conferências + Playoffs
+			if (numero_times < 8 || numero_times % 4 !== 0) {
+				alert("Atenção: No formato Conferências + Playoffs, o número de times deve ser múltiplo de 4 e no mínimo 8 (ex: 8, 12, 16, 20, 24).");
+				return false;
+			}
+			tipo_preliminar = 0; // Jogo único nos playoffs
+			final_unica = 1;
+		} else if (tipo_competicao == "4") { // Pontos Corridos com Split
+			if (numero_times < 4 || numero_times % 2 !== 0) {
+				alert("Atenção: No formato Pontos Corridos com Split, o número de times deve ser par e no mínimo 4.");
+				return false;
+			}
+			turnos_pontos_corridos = 1;
 		}
+
+		let configFormatoPayload = {
+			conferencias: {
+				"1": {
+					nome: ($("#input_conf1_nome").val() || "Conferência Leste").trim(),
+					divisoes: {
+						A: ($("#input_conf1_divA").val() || "Divisão A").trim(),
+						B: ($("#input_conf1_divB").val() || "Divisão B").trim()
+					}
+				},
+				"2": {
+					nome: ($("#input_conf2_nome").val() || "Conferência Oeste").trim(),
+					divisoes: {
+						C: ($("#input_conf2_divC").val() || "Divisão C").trim(),
+						D: ($("#input_conf2_divD").val() || "Divisão D").trim()
+					}
+				}
+			},
+			cruzamento_interconf: $("#input_conf_cruzamento").val() || "padrao",
+			final_mando: $("#input_conf_final_mando").val() || "neutro",
+			avanco_automatico: (tipo_competicao == "3")
+				? ($("#input_conf_avanco_auto").is(":checked") ? 1 : 0)
+				: ($("#input_split_avanco_auto").is(":checked") ? 1 : 0),
+			turnos_pos_split: parseInt($("#input_split_turnos").val(), 10) === 2 ? 2 : 1
+		};
 
 		let criterio_desempate = $("#input_criteriosdesempate").val();
 		let criterio_desempate_final = $("#input_criteriosdesempatefinal").val();
@@ -2067,6 +2247,7 @@ $(document).ready(function($){
 			bloqueios: (window.datasRodadasState && Array.isArray(window.datasRodadasState.bloqueios)) ? window.datasRodadasState.bloqueios : []
 		};
 		formData.append('datas_rodadas', JSON.stringify(datasRodadasPayload));
+		formData.append('config_formato', JSON.stringify(configFormatoPayload));
 
 		// Zonas e Cores da Tabela
 		let zonasList = syncZonasFromUI();

@@ -53,6 +53,8 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 	$donoCompeticao = isset($compInfo['dono']) ? (int)$compInfo['dono'] : 0;
 	$tipoCompeticao = isset($options['tipocompeticao']) ? (int)$options['tipocompeticao'] : 0;
 	$numTeamsComp = isset($options['numero_times']) ? (int)$options['numero_times'] : 0;
+	$statusAvancoDinamico = $competicao->obterStatusAvancoDinamico($idCompeticao);
+	$podeAvancarManual = ((isset($_SESSION['admin_status']) && $_SESSION['admin_status'] == 1) || (isset($_SESSION['user_id']) && $_SESSION['user_id'] == $donoCompeticao)) && !($_SESSION['emTestes'] ?? false);
 
 	$competicao->sincronizarSlotsJogos($idCompeticao);
 
@@ -777,6 +779,33 @@ $(document).ready(function($){
 		}
 	});
 
+	$(document).on('click', '#btn_avancar_fase_dinamica', function(){
+		let label = $(this).data('label') || 'avançar para a próxima fase';
+		if(!confirm("Deseja " + label + " agora?")){
+			return;
+		}
+		showLoading();
+		$.ajax({
+			url: "avancar_fase_dinamica.php",
+			method: "POST",
+			dataType: "json",
+			data: { id: codigo_competicao },
+			success: function(res){
+				hideLoading();
+				if(res && res.success){
+					alert(res.message || "Fase gerada com sucesso!");
+					location.reload();
+				} else {
+					alert("Não foi possível avançar: " + ((res && res.error) ? res.error : "Erro desconhecido."));
+				}
+			},
+			error: function(xhr, status, error){
+				hideLoading();
+				alert("Erro de conexão ao gerar próxima fase: " + error);
+			}
+		});
+	});
+
 	$(document).on('click', '#btn-confirmar-gerar-tabela', function(){
 		let modo = $('input[name="modo_geracao_tabela"]:checked').val();
 		let espelharId = 0;
@@ -1016,7 +1045,7 @@ $(document).ready(function($){
 					confrontationLegMap[mList[1]['id']] = 'Volta';
 				} else if (mList.length === 1) {
 					let singleFase = parseInt(mList[0]['fase']) || 0;
-					if (singleFase > 2 && (tipoCompeticao == 1 || tipoCompeticao == 2)) {
+					if (singleFase > 2 && (tipoCompeticao == 1 || tipoCompeticao == 2 || tipoCompeticao == 3)) {
 						if (singleFase == 8 && finalUnica == 1) {
 							confrontationLegMap[mList[0]['id']] = 'Único';
 						} else if (tipoPreliminar == 0) {
@@ -1171,6 +1200,16 @@ $(document).ready(function($){
 				let estadio = estObj ? estObj[1] : "N/A";
 				
 				let grupo = val['grupo'] || "";
+				let grupoDisplay = grupo;
+				if (tipoCompeticao == 4 && parseInt(val['fase']) == 2) {
+					if (grupo === 'T') grupoDisplay = 'Título';
+					else if (grupo === 'R') grupoDisplay = 'Rebaixamento';
+					else if (grupo === '') grupoDisplay = '1ª Fase';
+				} else if (tipoCompeticao == 3 && parseInt(val['fase']) > 2 && grupo !== '') {
+					let gInt = parseInt(grupo, 10);
+					if (gInt === 1 || gInt === 2) grupoDisplay = 'Conf. 1';
+					else if (gInt === 3 || gInt === 4) grupoDisplay = 'Conf. 2';
+				}
 				
 				// Sigilo Temporal no Frontend (se o jogo terminou no tempo real)
 				let gameDateObj = new Date(val['data'] ? val['data'].replace(/-/g, '/') : Date.now());
@@ -1282,7 +1321,7 @@ $(document).ready(function($){
 						if (matchdayRoundMap[val['id']]) {
 							rodadaBadgeHtml = " <span class='badge-rodada' title='Rodada " + matchdayRoundMap[val['id']] + "'>" + matchdayRoundMap[val['id']] + "R</span>";
 						}
-						tbl += "<td data-label='Grupo'><div style='display: inline-flex; align-items: center; gap: 4px; justify-content: center;'><span class='grupo' id='grupo"+ val['id']+"'>"+ grupo +"</span>" + rodadaBadgeHtml + "</div><input id='selGrupo"+val['id']+"' class='grupoEditavel editavel' type='text' value='"+grupo+"' style='display:none; max-width:60px;'/></td>";
+						tbl += "<td data-label='Grupo'><div style='display: inline-flex; align-items: center; gap: 4px; justify-content: center;'><span class='grupo' id='grupo"+ val['id']+"'>"+ grupoDisplay +"</span>" + rodadaBadgeHtml + "</div><input id='selGrupo"+val['id']+"' class='grupoEditavel editavel' type='text' value='"+grupo+"' style='display:none; max-width:60px;'/></td>";
 						tbl += "<td data-label='Árbitro'><span class='arbitro' id='arbitro"+ val['id']+"'>"+ arbitro +"</span><select id='selArbitro"+val['id']+"' class='comboArbitro editavel' style='display:none;' disabled>"+arbOptions+"</select></td>";
 						tbl += "<td data-label='Estádio'><span class='estadio' id='estadio"+ val['id']+"'>"+ estadio +"</span><select id='selEstadio"+val['id']+"' class='comboEstadio editavel' style='display:none;'>"+estOptions+"</select></td>";
 						tbl += "<td data-label='Data'><span class='dataPartida' id='dat"+ val['id']+"'>"+ dataDisplay+" </span><input id='selDat"+val['id']+"' class='dataEditavel editavel' type='date' value='"+dateOnly+"' min='"+currentYearMin+"' style='display:none;'/></td>";
@@ -1622,6 +1661,24 @@ $(document).ready(function($){
     <div class="propostas-card">
         <h2 class="propostas-title">Lista de Jogos</h2>
         <hr>
+
+        <?php if (!empty($statusAvancoDinamico['pode_avancar']) && $podeAvancarManual): ?>
+            <div style="background: rgba(2, 132, 199, 0.08); border: 1px solid rgba(2, 132, 199, 0.3); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                <div style="flex: 1; min-width: 220px;">
+                    <strong style="color: #0369a1; display: block; font-size: 0.95rem;"><?php echo htmlspecialchars($statusAvancoDinamico['label_botao']); ?></strong>
+                    <span style="color: #475569; font-size: 0.84rem;"><?php echo htmlspecialchars($statusAvancoDinamico['descricao']); ?></span>
+                </div>
+                <button type="button" id="btn_avancar_fase_dinamica" data-label="<?php echo htmlspecialchars($statusAvancoDinamico['label_botao']); ?>" style="width: auto !important; max-width: fit-content; flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 8px; border: none; background: #0284c7; color: #ffffff; font-family: 'Outfit', sans-serif; font-weight: 600; font-size: 0.88rem; cursor: pointer; box-shadow: 0 2px 8px rgba(2, 132, 199, 0.25);">
+                    <span class="material-symbols-outlined" style="font-size: 1.1rem;">fast_forward</span>
+                    <span><?php echo htmlspecialchars($statusAvancoDinamico['label_botao']); ?></span>
+                </button>
+            </div>
+        <?php elseif (!empty($statusAvancoDinamico['info_banner'])): ?>
+            <div style="background: rgba(248, 250, 252, 0.9); border: 1px solid rgba(0, 0, 0, 0.08); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; color: #475569; font-size: 0.85rem; display: flex; align-items: center; gap: 8px;">
+                <span class="material-symbols-outlined" style="color: #0284c7; font-size: 1.2rem; flex-shrink: 0;">info</span>
+                <span><?php echo htmlspecialchars($statusAvancoDinamico['info_banner']); ?></span>
+            </div>
+        <?php endif; ?>
 
         <div id="new_match">
             <select id="new_time_a">

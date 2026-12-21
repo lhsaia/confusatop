@@ -248,15 +248,19 @@ function updateTable(ajax_data, current_page, highlighted, direction){
                 trofeuHtml = "<span class='material-symbols-outlined' style='color:#6366f1; font-size:1.4rem;' title='Tabela Acumulada'>functions</span>";
             } else {
                 trofeuHtml = (val['trofeu'] && val['trofeu'] !== '') 
-                    ? "<img class='thumb trofeuThumb' src='/images/trofeus/"+val['trofeu']+"' title='Troféu' style='max-height:30px; max-width:40px; object-fit:contain;' />" 
-                    : "<span class='trofeuThumb' style='font-size:0.85rem; color:#94a3b8;'>-</span>";
+                    ? "<img class='thumb trofeuThumb' src='/images/trofeus/"+val['trofeu']+"' title='Troféu' />" 
+                    : "<img class='thumb trofeuThumb trofeu-hidden' src='' title='Troféu' /><span class='trofeuEmpty' style='font-size:0.85rem; color:#94a3b8;'>-</span>";
+                trofeuHtml += "<label for='trofeu"+val['id']+"' class='hiddenInput btn-upload-inline' data-default-label='Trocar troféu' title='Escolher novo troféu' style='display:none;'>Trocar troféu</label>";
+                trofeuHtml += "<input type='file' id='trofeu"+val['id']+"' class='file-input-hidden' name='trofeu' accept='.jpg,.png,.jpeg,.webp' />";
             }
 
             let logoHtml = "";
             if (isAgrupada) {
                 logoHtml = "<span class='material-symbols-outlined' style='color:#0284c7; font-size:1.4rem;' title='Tabela Agregada'>table_chart</span>";
             } else {
-                logoHtml = "<img class='thumb logoThumb' src='/images/competicoes/"+val['logo']+"' /> <input type='file' hidden id='logo"+val['id']+"' class='hiddenInput custom-file-upload' name='logo' accept='.jpg,.png,.jpeg,.webp'/>";
+                logoHtml = "<img class='thumb logoThumb' src='/images/competicoes/"+val['logo']+"' title='Logo' />";
+                logoHtml += "<label for='logo"+val['id']+"' class='hiddenInput btn-upload-inline' data-default-label='Trocar logo' title='Escolher novo logo' style='display:none;'>Trocar logo</label>";
+                logoHtml += "<input type='file' id='logo"+val['id']+"' class='file-input-hidden' name='logo' accept='.jpg,.png,.jpeg,.webp' />";
             }
 
 			tbl += "<tr id='"+val['id']+"' data-sexo='"+val['sexo']+"' data-agrupada='"+(isAgrupada ? "1" : "0")+"' " + rowClass + " >";
@@ -368,6 +372,10 @@ function updateTable(ajax_data, current_page, highlighted, direction){
 		tbl_row.find('.fidelidadeFixo').hide();
 		tbl_row.find('.fidelidade').show().val(tbl_row.find('.fidelidadeFixo').html());
 		
+		tbl_row.find('img.thumb').each(function(){
+			$(this).attr('data-original-src', $(this).attr('src') || '');
+			$(this).attr('data-was-hidden', $(this).hasClass('trofeu-hidden') ? '1' : '0');
+		});
 		tbl_row.find('.thumb').addClass('editableThumb');
 
 		var paisId = tbl_row.find('.comboPais').attr('id');
@@ -377,6 +385,34 @@ function updateTable(ajax_data, current_page, highlighted, direction){
 		tbl_row.find('.comboLiga').show().val(ligaId);
 
 });
+
+    $('.imageUpload').on('click', '.thumb.editableThumb', function(){
+        $(this).closest('.imageUpload').find('input[type="file"]').trigger('click');
+    });
+
+    $('.file-input-hidden').change(function(){
+        var input = this;
+        var container = $(this).closest('.imageUpload');
+        var labelBtn = container.find('.btn-upload-inline');
+        var thumb = container.find('img.thumb');
+        var emptySpan = container.find('.trofeuEmpty');
+        var defaultLabel = labelBtn.attr('data-default-label') || 'Selecionar';
+
+        if (input.files && input.files[0]) {
+            var file = input.files[0];
+            labelBtn.text('✓ Selecionado').attr('title', file.name).addClass('has-file');
+            var reader = new FileReader();
+            reader.onload = function(e) {
+                thumb.attr('src', e.target.result).removeClass('trofeu-hidden');
+                if (emptySpan.length) {
+                    emptySpan.hide();
+                }
+            };
+            reader.readAsDataURL(file);
+        } else {
+            labelBtn.text(defaultLabel).attr('title', defaultLabel).removeClass('has-file');
+        }
+    });
 
     $('.cancelar').click(function(){
     var tbl_row =  $(this).closest('tr');
@@ -395,6 +431,24 @@ function updateTable(ajax_data, current_page, highlighted, direction){
     tbl_row.find('.hiddenInput').hide();
     tbl_row.find('.fidelidadeFixo').show();
     tbl_row.find('.fidelidade').hide();
+
+    tbl_row.find('.file-input-hidden').val('');
+    tbl_row.find('.btn-upload-inline').each(function(){
+        var defaultLabel = $(this).attr('data-default-label') || 'Selecionar';
+        $(this).text(defaultLabel).attr('title', defaultLabel).removeClass('has-file');
+    });
+    tbl_row.find('img.thumb').each(function(){
+        var origSrc = $(this).attr('data-original-src');
+        if (origSrc !== undefined) {
+            $(this).attr('src', origSrc);
+        }
+        if ($(this).attr('data-was-hidden') === '1') {
+            $(this).addClass('trofeu-hidden');
+        } else {
+            $(this).removeClass('trofeu-hidden');
+        }
+    });
+    tbl_row.find('.trofeuEmpty').show();
 
     tbl_row.find('span').each(function(index, val){
         $(this).html($(this).attr('original_entry'));

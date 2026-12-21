@@ -68,7 +68,9 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
 
 
     //alterar competicao
-    if($competicao->alterar($id,$nome,$sede,$ano,$federacao,$new_logo_path, $tipo, $new_trofeu_path)){
+    if($error_msg !== ""){
+        $is_success = false;
+    } elseif($competicao->alterar($id,$nome,$sede,$ano,$federacao,$new_logo_path, $tipo, $new_trofeu_path)){
         $is_success = true;
         $error_msg .= "";
     } else {

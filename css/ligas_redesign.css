@@ -49,6 +49,30 @@
   color: #0284c7 !important;
 }
 
+/* Destaque sutil para ligas de países inativos */
+#tabelaPrincipal tbody tr.pais-inativo td {
+  background: #eaeff5 !important;
+  color: #64748b !important;
+}
+
+#tabelaPrincipal tbody tr.pais-inativo:hover td {
+  background: #e2e8f0 !important;
+}
+
+#tabelaPrincipal tbody tr.pais-inativo td:first-child {
+  border-left-color: #cbd5e1 !important;
+}
+
+#tabelaPrincipal tbody tr.pais-inativo .nomeEditavel,
+#tabelaPrincipal tbody tr.pais-inativo .nomeLiga {
+  color: #475569 !important;
+}
+
+#tabelaPrincipal tbody tr.pais-inativo .nomeEditavel:hover,
+#tabelaPrincipal tbody tr.pais-inativo .nomeLiga:hover {
+  color: #0284c7 !important;
+}
+
 /* Responsividade de tabelas para celular */
 @media (max-width: 768px) {
   #tabelaPrincipal thead {
@@ -201,6 +225,16 @@
 
   #tabelaPrincipal td:nth-child(6)::before {
     content: "Opções";
+  }
+
+  #tabelaPrincipal tbody tr.pais-inativo {
+    background: #eaeff5 !important;
+    border-color: rgba(100, 116, 139, 0.2) !important;
+  }
+
+  #tabelaPrincipal tbody tr.pais-inativo td,
+  #tabelaPrincipal tbody tr.pais-inativo:hover td {
+    background: transparent !important;
   }
 }
 

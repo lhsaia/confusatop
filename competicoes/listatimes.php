@@ -36,6 +36,8 @@ $pais_nacional_id = intval($info['sedeId'] ?? 0);
 $pais_nacional_nome = $info['sedeNome'] ?? '';
 
 $options = $competicao->getOptions($idCompeticao);
+require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/formato_helper.php";
+$configFormato = normalizarConfigFormato(isset($options['config_formato']) ? $options['config_formato'] : null, isset($options['tipocompeticao']) ? intval($options['tipocompeticao']) : 0, $ano_competicao);
 
 // query caixa de seleção países
 $stmtPais = $pais->read(null,null,false,true);
@@ -268,6 +270,20 @@ $( document ).ready(function(){
 	var pais_nacional_id = parseInt('<?php echo (int)$pais_nacional_id; ?>') || 0;
 	var lista_paises = <?php echo json_encode($listaPaises) ?>;
 	var lista_times = <?php echo json_encode($listaTimes) ?>;
+	var configFormatoComp = <?php echo json_encode($configFormato) ?>;
+	function getSlotDisplayLabel(sVal) {
+		let tipo = parseInt('<?php echo isset($options['tipocompeticao']) ? (int)$options['tipocompeticao'] : 0; ?>');
+		if (tipo === 3 && configFormatoComp && configFormatoComp.conferencias) {
+			let m = /^([ABCD])(\d+)$/i.exec(sVal);
+			if (m) {
+				let d = m[1].toUpperCase();
+				let confObj = (d === 'A' || d === 'B') ? configFormatoComp.conferencias['1'] : configFormatoComp.conferencias['2'];
+				let divNome = (confObj && confObj.divisoes && confObj.divisoes[d]) ? confObj.divisoes[d] : ('Divisão ' + d);
+				return sVal + " (" + (confObj ? confObj.nome : '') + " - " + divNome + ")";
+			}
+		}
+		return "Slot " + sVal;
+	}
 	var dono_competicao = '<?php echo $dono_competicao ?>';
 	// console.log("Total de times disponíveis carregados:", lista_times.length);
 	// console.log("O time 817 está na lista?", lista_times.find(t => t[0] == 817));
@@ -350,6 +366,13 @@ $( document ).ready(function(){
 				return letra + k;
 			}
 		} else {
+			if (tipo === 3) {
+				let nPorDiv = Math.max(2, Math.floor(Math.max(8, totalTimes) / 4));
+				let divs = ['A', 'B', 'C', 'D'];
+				let dIdx = Math.min(3, Math.floor((i - 1) / nPorDiv));
+				let posDiv = ((i - 1) % nPorDiv) + 1;
+				return divs[dIdx] + posDiv;
+			}
 			return "Slot " + i;
 		}
 	}
@@ -400,16 +423,16 @@ $( document ).ready(function(){
 		let isSlotLocked = (currentSlot !== '');
 		let slotDisabled = (adminStatus === "disabled" || isSlotLocked) ? "disabled" : "";
 		let slotClass = isSlotLocked ? "smallform selecaoSlot slot-definido" : "smallform selecaoSlot";
-		let slotTitle = isSlotLocked ? ("Slot " + currentSlot + " definido e bloqueado") : "Definir slot do sorteio";
+		let slotTitle = isSlotLocked ? (getSlotDisplayLabel(currentSlot) + " definido e bloqueado") : "Definir slot do sorteio";
 		let slotOptions = "<option value=''>Definir Slot...</option>";
 		let allSlots = getAllAvailableSlots();
 		$.each(allSlots, function(sIdx, sVal){
 			let isSelected = (currentSlot === sVal) ? " selected " : "";
 			let inUseBy = localData.find(el => parseInt(el.codigo_time) !== parseInt(i) && el.slot === sVal);
 			if (inUseBy) {
-				slotOptions += "<option value='" + sVal + "' disabled>" + sVal + " (Vaga #" + inUseBy.codigo_time + ")</option>";
+				slotOptions += "<option value='" + sVal + "' disabled>" + getSlotDisplayLabel(sVal) + " (Vaga #" + inUseBy.codigo_time + ")</option>";
 			} else {
-				slotOptions += "<option value='" + sVal + "'" + isSelected + ">" + (isSlotLocked ? "Slot " + sVal + " ✓" : "Slot " + sVal) + "</option>";
+				slotOptions += "<option value='" + sVal + "'" + isSelected + ">" + (isSlotLocked ? getSlotDisplayLabel(sVal) + " ✓" : getSlotDisplayLabel(sVal)) + "</option>";
 			}
 		});
 

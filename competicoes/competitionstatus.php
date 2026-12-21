@@ -48,14 +48,22 @@ $jogosSimulados = (int)($statsJogos['jogos_simulados'] ?? 0);
 $jogosPendentes = (int)($statsJogos['jogos_pendentes'] ?? 0);
 $finalSimulada = (int)($statsJogos['final_simulada'] ?? 0);
 
-// Se a competição tem mata-mata (tipo 0 ou 1, ou possui jogos com fase > 2), só finaliza quando a Final (fase 8) for simulada.
+$optionsCompStatus = $competicao->getOptions($idCompeticao);
+$tipoFormatoComp = isset($optionsCompStatus['tipocompeticao']) ? intval($optionsCompStatus['tipocompeticao']) : 0;
+
+// Se a competição tem mata-mata (tipo 0, 1 ou 3, ou possui jogos com fase > 2), só finaliza quando a Final (fase 8) for simulada.
 $stmtHasKnockout = $db->prepare("SELECT 1 FROM jogos_clube WHERE competicao_id = :idComp AND fase > 2 LIMIT 1");
 $stmtHasKnockout->execute([':idComp' => $idCompeticao]);
 $hasKnockout = (bool)$stmtHasKnockout->fetch();
 
 $isFinalizada = false;
-if ($hasKnockout) {
+if ($hasKnockout || $tipoFormatoComp === 3) {
 	$isFinalizada = ($finalSimulada > 0);
+} elseif ($tipoFormatoComp === 4) {
+	$stmtHasSplit = $db->prepare("SELECT 1 FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND fase = 2 AND grupo IN ('T', 'R') LIMIT 1");
+	$stmtHasSplit->execute([':idComp' => $idCompeticao]);
+	$hasSplitPhase2 = (bool)$stmtHasSplit->fetch();
+	$isFinalizada = ($hasSplitPhase2 && $totalJogos > 0 && $jogosPendentes === 0 && $jogosSimulados > 0);
 } else {
 	$isFinalizada = ($totalJogos > 0 && $jogosPendentes === 0 && $jogosSimulados > 0);
 }

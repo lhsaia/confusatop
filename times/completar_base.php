@@ -56,38 +56,38 @@ if (!$isAdmin && $donoPais !== (int)$_SESSION['user_id']) {
 $mapSiglaParaId = [
     'G'   => 1,
     'LD'  => 2,
-    'Z'   => 3,
-    'LE'  => 4,
-    'L'   => 5,
-    'V'   => 6,
-    'MD'  => 7,
-    'MC'  => 8,
+    'LE'  => 3,
+    'Z'   => 4,
+    'AD'  => 5,
+    'AE'  => 6,
+    'V'   => 7,
+    'MD'  => 8,
     'ME'  => 9,
-    'MAD' => 10,
-    'MAC' => 11,
-    'MAE' => 12,
-    'PD'  => 13,
-    'CA'  => 14,
-    'PE'  => 15
+    'MC'  => 10,
+    'PD'  => 11,
+    'PE'  => 12,
+    'MA'  => 13,
+    'Am'  => 14,
+    'Aa'  => 15
 ];
 
 // Nomes legíveis das siglas para exibição amigável
 $nomesPosicoes = [
     'G'   => 'Goleiro',
     'LD'  => 'Lateral Direito',
-    'Z'   => 'Zagueiro',
     'LE'  => 'Lateral Esquerdo',
-    'L'   => 'Líbero',
+    'Z'   => 'Zagueiro',
+    'AD'  => 'Ala Direito',
+    'AE'  => 'Ala Esquerdo',
     'V'   => 'Volante',
     'MD'  => 'Meia Direito',
-    'MC'  => 'Meia Central',
     'ME'  => 'Meia Esquerdo',
-    'MAD' => 'Meia-Atacante Direito',
-    'MAC' => 'Meia-Armador',
-    'MAE' => 'Meia-Atacante Esquerdo',
+    'MC'  => 'Meia Central',
     'PD'  => 'Ponta Direita',
-    'CA'  => 'Centroavante',
-    'PE'  => 'Ponta Esquerda'
+    'PE'  => 'Ponta Esquerda',
+    'MA'  => 'Meia-Armador',
+    'Am'  => 'Atacante de Movimentação',
+    'Aa'  => 'Atacante de Área'
 ];
 
 // Carregar posições do banco para garantir compatibilidade caso haja IDs extras
@@ -104,6 +104,28 @@ try {
     // Mantém mapa padrão
 }
 
+$mapIdParaSigla = [];
+foreach ($mapSiglaParaId as $sig => $idPos) {
+    $mapIdParaSigla[(int)$idPos] = $sig;
+}
+
+/**
+ * Infere a sigla da posição apenas quando a StringPosicoes possui exatamente 1 bit ativo ('1').
+ */
+$inferirSiglaUnica = static function (string $strPos) use ($mapIdParaSigla): string {
+    $indicesAtivos = [];
+    $len = strlen($strPos);
+    for ($i = 0; $i < $len; $i++) {
+        if ($strPos[$i] === '1') {
+            $indicesAtivos[] = $i + 1;
+        }
+    }
+    if (count($indicesAtivos) === 1 && isset($mapIdParaSigla[$indicesAtivos[0]])) {
+        return $mapIdParaSigla[$indicesAtivos[0]];
+    }
+    return '';
+};
+
 // 3. Buscar elenco atual do clube (apenas contratos profissionais tipoContrato = 0)
 $queryElenco = "
     SELECT 
@@ -116,6 +138,7 @@ $queryElenco = "
     INNER JOIN jogador j ON c.jogador = j.ID
     LEFT JOIN posicoes p ON p.ID = c.posicaoBase
     WHERE c.clube = :clubeId AND c.tipoContrato = 0
+    ORDER BY c.titularidade DESC, c.posicaoBase ASC, j.ID ASC
 ";
 $stmtElenco = $db->prepare($queryElenco);
 $stmtElenco->bindParam(':clubeId', $idClube, PDO::PARAM_INT);
@@ -127,14 +150,19 @@ $totalJogadoresAtual = count($jogadoresAtuais);
 // 4. Identificar titulares atuais e suas posições base
 $titulares = [];
 foreach ($jogadoresAtuais as $jog) {
-    if ((int)$jog['titularidade'] === 1 && !empty($jog['siglaPosicaoBase'])) {
-        $titulares[] = trim($jog['siglaPosicaoBase']);
+    if ((int)$jog['titularidade'] === 1) {
+        $siglaTitular = trim((string)($jog['siglaPosicaoBase'] ?? ''));
+        if ($siglaTitular === '') {
+            $siglaTitular = $inferirSiglaUnica((string)($jog['StringPosicoes'] ?? ''));
+        }
+        if ($siglaTitular !== '') {
+            $titulares[] = $siglaTitular;
+        }
     }
 }
 
 // 5. Definir Meta Ideal de Posições
 $metaPosicoes = [];
-$tamanhoAlvo = 22;
 
 if (count($titulares) === 11) {
     // Opção 2 (Prioridade): Baseado na formação dos 11 titulares atuais
@@ -153,47 +181,119 @@ if (count($titulares) === 11) {
     $metaPosicoes = [
         'G'  => 3,
         'LD' => 2,
-        'Z'  => 4,
         'LE' => 2,
-        'V'  => 3,
+        'Z'  => 4,
+        'V'  => 2,
         'MC' => 3,
         'MD' => 1,
         'ME' => 1,
-        'MAC'=> 2, // Meia-Armador / MA
-        'CA' => 3  // Atacantes / Centroavantes
+        'MA' => 2,
+        'Am' => 1,
+        'Aa' => 1
     ];
 }
 
-// 6. Contabilizar cobertura atual por posição no elenco
-// Contagem primária por posicaoBase definida e suporte por StringPosicoes
+// Ordenar as metas pela ordem canônica das posições (G sempre primeiro)
+uksort($metaPosicoes, static function (string $a, string $b) use ($mapSiglaParaId): int {
+    return ($mapSiglaParaId[$a] ?? 999) <=> ($mapSiglaParaId[$b] ?? 999);
+});
+
+// 6. Contabilizar cobertura atual por posição no elenco de forma determinística (máx. 1 vaga por atleta)
 $contagemPorPosicao = [];
 foreach ($metaPosicoes as $sigla => $meta) {
     $contagemPorPosicao[$sigla] = 0;
 }
 
-foreach ($jogadoresAtuais as $jog) {
-    $siglaBase = trim((string)$jog['siglaPosicaoBase']);
-    if (!empty($siglaBase) && isset($metaPosicoes[$siglaBase])) {
-        $contagemPorPosicao[$siglaBase]++;
+$alocados = [];
+
+// Passo 1: Titulares (titularidade === 1) ocupam primeiro suas vagas na meta
+foreach ($jogadoresAtuais as $idx => $jog) {
+    if ((int)$jog['titularidade'] !== 1) {
         continue;
     }
+    $siglaBase = trim((string)($jog['siglaPosicaoBase'] ?? ''));
+    if ($siglaBase === '') {
+        $siglaBase = $inferirSiglaUnica((string)($jog['StringPosicoes'] ?? ''));
+    }
+    if ($siglaBase !== '' && isset($metaPosicoes[$siglaBase])) {
+        $contagemPorPosicao[$siglaBase]++;
+        $alocados[$idx] = true;
+    }
+}
 
-    // Se não tiver posicaoBase definida, verificar na StringPosicoes se cobre alguma posição da meta
+// Passo 2: Reservas/Suplentes com posicaoBase definida dentro de $metaPosicoes
+foreach ($jogadoresAtuais as $idx => $jog) {
+    if (isset($alocados[$idx])) {
+        continue;
+    }
+    $siglaBase = trim((string)($jog['siglaPosicaoBase'] ?? ''));
+    if ($siglaBase !== '' && isset($metaPosicoes[$siglaBase])) {
+        $contagemPorPosicao[$siglaBase]++;
+        $alocados[$idx] = true;
+    }
+}
+
+// Passo 3: Demais atletas não alocados (sem posicaoBase ou fora da formação), priorizando especialistas
+$candidatosString = [];
+foreach ($jogadoresAtuais as $idx => $jog) {
+    if (isset($alocados[$idx])) {
+        continue;
+    }
     $strPos = (string)($jog['StringPosicoes'] ?? '');
-    $atribuido = false;
+    $compativeis = [];
     foreach ($metaPosicoes as $sigla => $meta) {
         $posId = $mapSiglaParaId[$sigla] ?? 0;
         if ($posId > 0 && isset($strPos[$posId - 1]) && $strPos[$posId - 1] === '1') {
-            // Se ainda precisa nessa posição, conta aqui
-            if ($contagemPorPosicao[$sigla] < $meta) {
-                $contagemPorPosicao[$sigla]++;
-                $atribuido = true;
-                break;
-            }
+            $compativeis[] = $sigla;
         }
     }
-    if (!$atribuido && !empty($siglaBase)) {
-        $contagemPorPosicao[$siglaBase] = ($contagemPorPosicao[$siglaBase] ?? 0) + 1;
+    if (!empty($compativeis)) {
+        $candidatosString[] = [
+            'idx'         => $idx,
+            'idJogador'   => (int)$jog['idJogador'],
+            'compativeis' => $compativeis,
+            'qtd'         => count($compativeis)
+        ];
+    }
+}
+
+usort($candidatosString, static function (array $a, array $b): int {
+    if ($a['qtd'] !== $b['qtd']) {
+        return $a['qtd'] <=> $b['qtd'];
+    }
+    return $a['idJogador'] <=> $b['idJogador'];
+});
+
+foreach ($candidatosString as $cand) {
+    $melhorSigla = null;
+    $melhorDeficit = 0;
+    $menorAtual = PHP_INT_MAX;
+    $menorPosId = PHP_INT_MAX;
+
+    foreach ($cand['compativeis'] as $sigla) {
+        $meta = $metaPosicoes[$sigla];
+        $atual = $contagemPorPosicao[$sigla];
+        if ($atual >= $meta) {
+            continue;
+        }
+        $deficit = $meta - $atual;
+        $posId = $mapSiglaParaId[$sigla] ?? 999;
+
+        if (
+            $deficit > $melhorDeficit ||
+            ($deficit === $melhorDeficit && $atual < $menorAtual) ||
+            ($deficit === $melhorDeficit && $atual === $menorAtual && $posId < $menorPosId)
+        ) {
+            $melhorSigla = $sigla;
+            $melhorDeficit = $deficit;
+            $menorAtual = $atual;
+            $menorPosId = $posId;
+        }
+    }
+
+    if ($melhorSigla !== null) {
+        $contagemPorPosicao[$melhorSigla]++;
+        $alocados[$cand['idx']] = true;
     }
 }
 
@@ -207,12 +307,6 @@ foreach ($metaPosicoes as $sigla => $meta) {
             $posicoesFaltantes[] = $sigla;
         }
     }
-}
-
-// Se o elenco tiver carências específicas mas o total de contratações ultrapassar 25, limitar a 25 máximo
-$vagasAte25 = max(0, 25 - $totalJogadoresAtual);
-if (count($posicoesFaltantes) > $vagasAte25) {
-    $posicoesFaltantes = array_slice($posicoesFaltantes, 0, $vagasAte25);
 }
 
 // Agrupamento resumido para o usuário (ex: "1 Goleiro, 2 Zagueiros, 1 Lateral Esquerdo")

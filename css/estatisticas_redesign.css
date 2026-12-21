@@ -533,4 +533,107 @@ a.btn-action-notas:hover {
   .grid-stats-cards {
     grid-template-columns: 1fr;
   }
+
+  .conf-grid-2 {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Formatos Conferências e Split */
+.conf-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.conf-card-block {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  padding: 1rem 1.15rem;
+}
+
+.conf-card-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0284c7;
+  margin: 0 0 0.9rem 0;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(2, 132, 199, 0.15);
+}
+
+.conf-div-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #334155;
+  margin: 0.75rem 0 0.4rem 0;
+}
+
+.badge-seed-div {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  margin-left: 6px;
+}
+
+.badge-seed-wc {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(2, 132, 199, 0.14);
+  color: #0369a1;
+  margin-left: 6px;
+}
+
+.badge-div-tag {
+  display: inline-block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(100, 116, 139, 0.12);
+  color: #475569;
+  margin-left: 6px;
+}
+
+.split-section-block {
+  margin-bottom: 1.5rem;
+}
+
+.split-section-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 0.65rem 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.split-section-title.titulo {
+  color: #0369a1;
+}
+
+.split-section-title.rebaixamento {
+  color: #b91c1c;
+}
+
+.split-divider-row td {
+  background: rgba(2, 132, 199, 0.08) !important;
+  color: #0369a1 !important;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.78rem !important;
+  font-weight: 700;
+  padding: 6px 10px !important;
+  border-top: 2px dashed rgba(2, 132, 199, 0.45) !important;
+  border-bottom: 2px dashed rgba(2, 132, 199, 0.45) !important;
 }

@@ -78,7 +78,7 @@ class Liga
     }
 
     //ler todos os jogadores para o quadro
-    function readAll($from_record_num, $records_per_page, $idDonoPais = null, $idFederacao = null, $idPais = null)
+    function readAll($from_record_num, $records_per_page, $idDonoPais = null, $idFederacao = null, $idPais = null, $orderByAtivo = false)
     {
 
         if ($idDonoPais != null) {
@@ -91,14 +91,18 @@ class Liga
             $subquery = "";
         }
 
+        $orderBy = $orderByAtivo
+            ? "CASE WHEN p.ativo = 1 THEN 1 ELSE 0 END DESC, a.tier ASC, siglaPais ASC"
+            : "a.tier ASC, siglaPais ASC";
+
         $query = "SELECT
-                 a.id, a.nome, a.tier, a.limite_idade, a.logo, a.trofeu, p.sigla as siglaPais, p.bandeira as bandeiraPais, p.id as idPais, p.dono as idDonoPais, a.Sexo as sexo, p.nome as nomePais 
+                 a.id, a.nome, a.tier, a.limite_idade, a.logo, a.trofeu, p.sigla as siglaPais, p.bandeira as bandeiraPais, p.id as idPais, p.dono as idDonoPais, a.Sexo as sexo, p.nome as nomePais, p.ativo as paisAtivo 
              FROM
                  " . $this->table_name . " a
              LEFT JOIN paises p ON a.pais = p.id
              " . $subquery . "
              ORDER BY
-                 a.tier ASC, siglaPais ASC
+                 " . $orderBy . "
              LIMIT
                  {$from_record_num}, {$records_per_page}";
 

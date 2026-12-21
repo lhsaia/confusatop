@@ -63,7 +63,7 @@ while ($row_pais = $stmtPais->fetch(PDO::FETCH_ASSOC)){
 //queries de ligas e estadios
 
 //query de ligas
-$stmt = $liga->readAll($from_record_num, $records_per_page, $_SESSION['user_id']);
+$stmt = $liga->readAll($from_record_num, $records_per_page, $_SESSION['user_id'], null, null, true);
 
 $num = $stmt->rowCount();
 
@@ -118,7 +118,10 @@ if($num>0){
                 ? "<img class='trofeuimage' id='trof".$id."' src='/images/trofeus/".$trofeu."' height='35px' title='Troféu da Liga' style='object-fit:contain;' loading='lazy' decoding='async'/>" 
                 : "<span class='trofeuimage' id='trof".$id."' style='font-size:0.85rem; color:#94a3b8;'>-</span>";
 
-            echo "<tr id='".$id."' data-sexo='".$sexo."'>";
+            $isPaisInativo = !isset($paisAtivo) || (int)$paisAtivo !== 1;
+            $rowClassAttr = $isPaisInativo ? " class='pais-inativo'" : "";
+
+            echo "<tr id='".$id."' data-sexo='".$sexo."'".$rowClassAttr.">";
                 //echo "<td><span id=".$id.">{$id}</span></td>";
                 echo "<td><a class='nomeLiga fw-bold' href='../ligas/leaguestatus.php?league=".$id."' style='text-decoration:none;'><span class='nomeEditavel' id='nom".$id."'>{$nome}</span></a><span class=' {$genderClass} genderSign'>{$genderCode}</span></td>";
                 echo "<td><img class='logoimage' id='log".$id."' src='../images/ligas/".$logo."' height='35px' loading='lazy' decoding='async'/><div class='newlogoedit' hidden> <input type='file' id='newlogo".$id."' class=' custom-file-upload' name='file' accept='.jpg,.png,.jpeg,.webp'/></div></td>";

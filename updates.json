@@ -9,9 +9,35 @@
   },
     "days": [
     {
+      "id": "day_21_12_2026",
+      "date": "21/12/2026",
+      "items": [
+        {
+          "badge": "design",
+          "title": "Ordenação de países inativos em Minhas Ligas",
+          "desc": "Ligas pertencentes a países inativos agora são exibidas ao final da listagem em Minhas Ligas com destaque de fundo levemente cinza."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Troca de troféu em competições",
+          "desc": "Adicionado o seletor de upload e pré-visualização do troféu na edição inline do índice de competições, com botões compactos diferenciando Logo e Troféu."
+        },
+        {
+          "badge": "new",
+          "title": "Novos formatos: Conferências + Playoffs e Liga com Split",
+          "desc": "Adicionados dois novos formatos nas opções de competições: Conferências + Playoffs (estilo EUA, com 2 conferências, 4 divisões, rotação interconferência e playoffs em jogo único com mando do melhor seed) e Pontos Corridos com Split (1º turno geral seguido de divisão em Grupo do Título e Grupo do Rebaixamento com pontuação acumulada e avanço híbrido)."
+        }
+      ]
+    },
+    {
       "id": "day_20_12_2026",
       "date": "20/12/2026",
       "items": [
+        {
+          "badge": "bugfix",
+          "title": "Correção na detecção de carências ao completar elenco",
+          "desc": "Removido o corte de 25 jogadores que impedia a detecção de goleiros e volantes sem reserva, corrigido o mapeamento de siglas de posição e priorizada a contagem de titulares e especialistas."
+        },
         {
           "badge": "new",
           "title": "Datas Bloqueadas e Remarcação em Lote",
