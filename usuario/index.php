@@ -177,7 +177,9 @@ try {
     $stmt_susp = $db->prepare("
         SELECT DISTINCT cs.id_competicao, c.ID as clube_id, cs.id_jogador
         FROM competicao_suspensos cs
-        INNER JOIN contratos_jogador cj ON cs.id_jogador = cj.jogador AND cj.tipoContrato = 0
+        LEFT JOIN competicao_opcoes co ON cs.id_competicao = co.id_competicao
+        INNER JOIN contratos_jogador cj ON cs.id_jogador = cj.jogador
+            AND ((COALESCE(co.tipo_times, 0) = 0 AND cj.tipoContrato = 0) OR (co.tipo_times = 1 AND cj.tipoContrato > 0))
         INNER JOIN clube c ON cj.clube = c.ID
         INNER JOIN paises p ON c.Pais = p.id
         WHERE p.dono = ? AND (cs.suspenso = 1 OR cs.jogos_restantes > 0)

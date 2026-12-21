@@ -98,11 +98,12 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                    cl.nome as comp_nome, cl.ano as comp_ano
             FROM competicao_suspensos cs
             INNER JOIN jogador j ON cs.id_jogador = j.ID
-            INNER JOIN contratos_jogador cj ON cj.jogador = j.ID AND cj.tipoContrato = 0
-            INNER JOIN clube c ON cj.clube = c.ID
-            INNER JOIN paises p ON c.Pais = p.id
             INNER JOIN competicao_lista cl ON cs.id_competicao = cl.id
             LEFT JOIN competicao_opcoes co ON cl.id = co.id_competicao
+            INNER JOIN contratos_jogador cj ON cj.jogador = j.ID
+                AND ((COALESCE(co.tipo_times, 0) = 0 AND cj.tipoContrato = 0) OR (co.tipo_times = 1 AND cj.tipoContrato > 0))
+            INNER JOIN clube c ON cj.clube = c.ID
+            INNER JOIN paises p ON c.Pais = p.id
             WHERE p.dono = :user_id
               AND (cs.suspenso = 1 OR cs.jogos_restantes > 0 OR cs.cartoes_amarelos > 0)
             ORDER BY cs.suspenso DESC, cs.jogos_restantes DESC, cs.cartoes_amarelos DESC, cl.ano DESC, c.Nome ASC

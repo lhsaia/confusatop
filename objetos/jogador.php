@@ -598,6 +598,10 @@ return $stmt;
             } else {
                 $error_count++;
             }
+
+            if ($error_count == 0 && (int)$tipoTransferencia === 0) {
+                $this->limparSuspensoesClube($idJogador);
+            }
         }
 
         if($alterarPasse){
@@ -627,6 +631,29 @@ return $stmt;
             return true;
         }
 
+    }
+
+    /**
+     * Limpa suspensões e cartões amarelos acumulados em competições de clubes (tipo_times = 0)
+     * quando o jogador muda de clube, preservando lesões (lesionado_ate) e suspensões de seleções (tipo_times = 1).
+     */
+    public function limparSuspensoesClube($idJogador) {
+        $idJogador = (int)$idJogador;
+        if ($idJogador <= 0) {
+            return;
+        }
+        try {
+            $query = "UPDATE competicao_suspensos cs
+                      LEFT JOIN competicao_opcoes co ON cs.id_competicao = co.id_competicao
+                      SET cs.suspenso = 0, cs.jogos_restantes = 0, cs.cartoes_amarelos = 0
+                      WHERE cs.id_jogador = :idJog
+                        AND COALESCE(co.tipo_times, 0) = 0";
+            $stmt = $this->conn->prepare($query);
+            $stmt->bindValue(':idJog', $idJogador, PDO::PARAM_INT);
+            $stmt->execute();
+        } catch (\Throwable $e) {
+            error_log("Erro ao limpar suspensões de clube do jogador #{$idJogador}: " . $e->getMessage());
+        }
     }
 
     //propor transferencia
@@ -1609,6 +1636,7 @@ return $stmt;
                 $stmt_check->bindParam(1, $row['jogador']);
                 $stmt_check->execute();
                 $contratoAtivo = $stmt_check->fetch(PDO::FETCH_ASSOC);
+                $clubeAnterior = $contratoAtivo ? (int)$contratoAtivo['clube'] : 0;
 
                 if(!$contratoAtivo || $contratoAtivo['clube'] == 0){
                     $prequery = "INSERT INTO contratos_jogador SET
@@ -1628,6 +1656,9 @@ return $stmt;
                 $stmt->bindParam(':clubeVinculado', $clubeVinculado);
 
                 if($stmt->execute()){
+                    if ($clubeAnterior !== (int)$row['clubeDestino']) {
+                        $this->limparSuspensoesClube($row['jogador']);
+                    }
                 } else {
                     return false;
                 }
@@ -2073,6 +2104,10 @@ return $stmt;
                 } else {
                     $error_count++;
                 }
+            }
+
+            if ($error_count == 0 && (int)$tipoContrato === 0) {
+                $this->limparSuspensoesClube($idJogador);
             }
 
 
@@ -4300,6 +4335,7 @@ public function resolverEmprestimos(){
         $stmt_log = $this->conn->prepare($query_log);
         $stmt_log->execute();
         
+        $jogadoresRetornados = [];
         while ($row = $stmt_log->fetch(PDO::FETCH_ASSOC)) {
             $query_insert = "INSERT INTO transferencias SET jogador = :jogador, clubeOrigem = :clubeOrigem, clubeDestino = :clubeDestino, valor = 0, tipoTransferencia = 0, status_execucao = 1, emprestimo = 3";
             $stmt_insert = $this->conn->prepare($query_insert);
@@ -4307,11 +4343,17 @@ public function resolverEmprestimos(){
             $stmt_insert->bindParam(":clubeOrigem", $row['clube']);
             $stmt_insert->bindParam(":clubeDestino", $row['clubeVinculado']);
             $stmt_insert->execute();
+            if ((int)$row['clube'] !== (int)$row['clubeVinculado']) {
+                $jogadoresRetornados[] = (int)$row['jogador'];
+            }
         }
 
         $query = "UPDATE contratos_jogador SET encerramento = '0000-00-00', clube = clubeVinculado, clubeVinculado = 0, titularidade = -1, capitao = 0, cobrancaPenalti = 0 WHERE tipoContrato = 0 AND NOT encerramento = '0000-00-00' AND encerramento < CURDATE() AND NOT clubeVinculado = 0";
         $stmt = $this->conn->prepare($query);
         if($stmt->execute()){
+            foreach ($jogadoresRetornados as $jogId) {
+                $this->limparSuspensoesClube($jogId);
+            }
             return true;
         } else {
             return false;

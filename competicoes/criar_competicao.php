@@ -13,6 +13,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/objetos/clima.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/competicao_clube.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/liga.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/config/sqliteDatabase.php");
+require_once($_SERVER['DOCUMENT_ROOT']."/competicoes/formato_helper.php");
 
 // get database connection
 $database = new Database();
@@ -85,6 +86,14 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
     if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['criar'])){
         if ($fromLigaId > 0 && !$leagueModeValid) {
             $error_msg .= $league_load_error . "<br>";
+        } elseif ($fromLigaId > 0 && $leagueModeValid) {
+            $formatoLigaPreCheck = isset($_POST['formato_liga']) ? intval($_POST['formato_liga']) : 2;
+            $numTimesLigaPre = count($leagueTeams);
+            if ($formatoLigaPreCheck === 3 && ($numTimesLigaPre < 8 || $numTimesLigaPre % 4 !== 0)) {
+                $error_msg .= "O formato Conferências + Playoffs exige número de times múltiplo de 4 e mínimo de 8 (a liga possui {$numTimesLigaPre}).<br>";
+            } elseif ($formatoLigaPreCheck === 4 && ($numTimesLigaPre < 4 || $numTimesLigaPre % 2 !== 0)) {
+                $error_msg .= "O formato Pontos Corridos com Split exige número par de times e mínimo de 4 (a liga possui {$numTimesLigaPre}).<br>";
+            }
         }
         if(isset($_POST['nome']) && isset($_POST['ano']) ){
             $competicao->nome = $_POST['nome'];
@@ -272,7 +281,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                     
                     if ($fromLigaId > 0 && $leagueModeValid) {
                         $formatoLiga = isset($_POST['formato_liga']) ? intval($_POST['formato_liga']) : 2;
-                        if (!in_array($formatoLiga, [0, 1, 2], true)) {
+                        if (!in_array($formatoLiga, [0, 1, 2, 3, 4], true)) {
                             $formatoLiga = 2;
                         }
                         $turnosLiga = isset($_POST['turnos_liga']) ? intval($_POST['turnos_liga']) : 2;
@@ -282,6 +291,10 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                         $numTimesLiga = count($leagueTeams);
                         $numGrupos = 4;
                         $timesPorGrupo = 4;
+                        $tipoPrelimLiga = 1;
+                        $finalUnicaLiga = 0;
+                        $configFormatoJsonLiga = null;
+
                         if ($formatoLiga === 0 && ($numGrupos * $timesPorGrupo > $numTimesLiga)) {
                             if ($numTimesLiga >= 4) {
                                 $numGrupos = 2;
@@ -290,6 +303,26 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                                 $numGrupos = 1;
                                 $timesPorGrupo = $numTimesLiga;
                             }
+                        } elseif ($formatoLiga === 3) {
+                            $finalUnicaLiga = 1;
+                            $tipoPrelimLiga = 0;
+                            $numGrupos = 4;
+                            $timesPorGrupo = max(2, intdiv($numTimesLiga, 4));
+                            $cfgArrLiga = normalizarConfigFormato([
+                                'cruzamento_interconf' => isset($_POST['cruzamento_interconf_liga']) ? $_POST['cruzamento_interconf_liga'] : null,
+                                'final_mando' => isset($_POST['final_mando_liga']) ? $_POST['final_mando_liga'] : 'neutro',
+                                'avanco_automatico' => 1
+                            ], 3, $competicao->ano);
+                            $configFormatoJsonLiga = json_encode($cfgArrLiga);
+                        } elseif ($formatoLiga === 4) {
+                            $turnosLiga = 1;
+                            $finalUnicaLiga = 0;
+                            $tipoPrelimLiga = 1;
+                            $cfgArrLiga = normalizarConfigFormato([
+                                'turnos_pos_split' => isset($_POST['turnos_split_liga']) ? intval($_POST['turnos_split_liga']) : 1,
+                                'avanco_automatico' => 1
+                            ], 4, $competicao->ano);
+                            $configFormatoJsonLiga = json_encode($cfgArrLiga);
                         }
 
                         $competicao->alterarOpcoes(
@@ -299,7 +332,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                             0,
                             0,
                             0,
-                            0,
+                            $finalUnicaLiga,
                             $formatoLiga,
                             0,
                             0,
@@ -314,7 +347,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                             'SG,GP,VI,CD',
                             $numGrupos,
                             $timesPorGrupo,
-                            1,
+                            $tipoPrelimLiga,
                             $turnosLiga,
                             null,
                             0,
@@ -327,7 +360,9 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                             10,
                             0,
                             0,
-                            'semanas'
+                            'semanas',
+                            null,
+                            $configFormatoJsonLiga
                         );
 
                         $importResult = $competicao->importarTimesLiga($comp_id, $leagueTeams, (int)$leagueInfo['idPais'], $sqlite);
@@ -396,6 +431,10 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
     $formGenero = isset($_POST['genero']) ? intval($_POST['genero']) : ($leagueModeValid ? intval($leagueInfo['Sexo']) : 0);
     $formFormatoLiga = isset($_POST['formato_liga']) ? intval($_POST['formato_liga']) : 2;
     $formTurnosLiga = isset($_POST['turnos_liga']) ? intval($_POST['turnos_liga']) : 2;
+    $anoDefaultCruz = (is_numeric($formAno) && intval($formAno) % 2 !== 0) ? 'alternado' : 'padrao';
+    $formCruzamentoLiga = isset($_POST['cruzamento_interconf_liga']) ? (string)$_POST['cruzamento_interconf_liga'] : $anoDefaultCruz;
+    $formFinalMandoLiga = isset($_POST['final_mando_liga']) ? (string)$_POST['final_mando_liga'] : 'neutro';
+    $formTurnosSplitLiga = isset($_POST['turnos_split_liga']) ? intval($_POST['turnos_split_liga']) : 1;
 
     $leagueLogoFile = ($leagueModeValid && !empty($leagueInfo['logo']) && $leagueInfo['logo'] !== '0.png') ? basename((string)$leagueInfo['logo']) : '';
     $hasLeagueLogoPreview = ($leagueLogoFile !== '' && file_exists($_SERVER['DOCUMENT_ROOT'] . '/images/ligas/' . $leagueLogoFile));
@@ -554,6 +593,8 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
                         <option value='2' <?php echo ($formFormatoLiga === 2) ? 'selected' : ''; ?>>Pontos Corridos</option>
                         <option value='0' <?php echo ($formFormatoLiga === 0) ? 'selected' : ''; ?>>Misto (Grupos + Mata-mata)</option>
                         <option value='1' <?php echo ($formFormatoLiga === 1) ? 'selected' : ''; ?>>Mata-mata</option>
+                        <option value='3' <?php echo ($formFormatoLiga === 3) ? 'selected' : ''; ?>>Conferências + Playoffs (Estilo EUA)</option>
+                        <option value='4' <?php echo ($formFormatoLiga === 4) ? 'selected' : ''; ?>>Pontos Corridos com Split (Título / Rebaixamento)</option>
                     </select>
 
                     <div id='bloco-turnos-liga' style="<?php echo ($formFormatoLiga === 2) ? '' : 'display: none;'; ?>">
@@ -565,7 +606,38 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
                             <option value='4' <?php echo ($formTurnosLiga === 4) ? 'selected' : ''; ?>>4 Turnos</option>
                         </select>
                     </div>
-                    <small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: 8px;">Você poderá ajustar calendário, zonas da tabela, cartões, arbitragem e opções do Hexacolor depois em Configurações.</small>
+
+                    <div id='bloco-conferencias-liga' style="<?php echo ($formFormatoLiga === 3) ? '' : 'display: none;'; ?>">
+                        <?php if ($totalLeagueTeams < 8 || $totalLeagueTeams % 4 !== 0): ?>
+                            <small style="color: #dc2626; font-size: 0.82rem; font-weight: 600; display: block; margin-top: 8px;">Atenção: Este formato exige número de times múltiplo de 4 e mínimo de 8 (a liga possui <?php echo $totalLeagueTeams; ?>).</small>
+                        <?php else: ?>
+                            <small style="color: #0284c7; font-size: 0.82rem; font-weight: 600; display: block; margin-top: 8px;">2 Conferências × 2 Divisões × <?php echo intdiv($totalLeagueTeams, 4); ?> times + Playoffs (melhor seed joga em casa).</small>
+                        <?php endif; ?>
+                        <label for='cruzamento_interconf_liga'>Cruzamento Interconferência</label>
+                        <select class='form-control' id='cruzamento_interconf_liga' name='cruzamento_interconf_liga'>
+                            <option value='padrao' <?php echo ($formCruzamentoLiga === 'padrao') ? 'selected' : ''; ?>>Padrão (Divisão A × C e Divisão B × D)</option>
+                            <option value='alternado' <?php echo ($formCruzamentoLiga === 'alternado') ? 'selected' : ''; ?>>Alternado (Divisão A × D e Divisão B × C)</option>
+                        </select>
+                        <label for='final_mando_liga'>Mando de Campo da Grande Final</label>
+                        <select class='form-control' id='final_mando_liga' name='final_mando_liga'>
+                            <option value='neutro' <?php echo ($formFinalMandoLiga === 'neutro') ? 'selected' : ''; ?>>Campo Neutro</option>
+                            <option value='melhor_seed' <?php echo ($formFinalMandoLiga === 'melhor_seed') ? 'selected' : ''; ?>>Casa do Melhor Seed (Melhor campanha geral)</option>
+                        </select>
+                    </div>
+
+                    <div id='bloco-split-liga' style="<?php echo ($formFormatoLiga === 4) ? '' : 'display: none;'; ?>">
+                        <?php if ($totalLeagueTeams < 4 || $totalLeagueTeams % 2 !== 0): ?>
+                            <small style="color: #dc2626; font-size: 0.82rem; font-weight: 600; display: block; margin-top: 8px;">Atenção: Este formato exige número par de times e mínimo de 4 (a liga possui <?php echo $totalLeagueTeams; ?>).</small>
+                        <?php else: $metadeLiga = intdiv($totalLeagueTeams, 2); ?>
+                            <small style="color: #0284c7; font-size: 0.82rem; font-weight: 600; display: block; margin-top: 8px;">1º Turno Geral → Grupo do Título (<?php echo $metadeLiga; ?> times) + Grupo do Rebaixamento (<?php echo $metadeLiga; ?> times).</small>
+                        <?php endif; ?>
+                        <label for='turnos_split_liga'>Turnos da 2ª Fase (Pós-Split)</label>
+                        <select class='form-control' id='turnos_split_liga' name='turnos_split_liga'>
+                            <option value='1' <?php echo ($formTurnosSplitLiga === 1) ? 'selected' : ''; ?>>1 Turno (Returno dividido com inversão de mandos)</option>
+                            <option value='2' <?php echo ($formTurnosSplitLiga === 2) ? 'selected' : ''; ?>>2 Turnos (Ida e Volta dentro de cada metade)</option>
+                        </select>
+                    </div>
+                    <small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: 8px;">Você poderá ajustar nomes das conferências/divisões, calendário, zonas da tabela, cartões, arbitragem e opções do Hexacolor depois em Configurações.</small>
                 </div>
                 <?php endif; ?>
 
@@ -626,11 +698,9 @@ $(document).ready(function(){
 
     function atualizarCamposFormatoLiga() {
         var fmt = $('#formato_liga').val();
-        if (fmt === '2') {
-            $('#bloco-turnos-liga').show();
-        } else {
-            $('#bloco-turnos-liga').hide();
-        }
+        $('#bloco-turnos-liga').toggle(fmt === '2');
+        $('#bloco-conferencias-liga').toggle(fmt === '3');
+        $('#bloco-split-liga').toggle(fmt === '4');
     }
     if ($('#formato_liga').length) {
         $('#formato_liga').on('change', atualizarCamposFormatoLiga);

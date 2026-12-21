@@ -13,6 +13,16 @@
       "date": "21/12/2026",
       "items": [
         {
+          "badge": "bugfix",
+          "title": "Formatos Conferências e Split disponíveis ao criar campeonato por liga",
+          "desc": "Incluídos os novos formatos Conferências + Playoffs e Pontos Corridos com Split também na tela de criação de competição a partir de uma liga (criar_competicao.php)."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Limpeza de suspensões ao transferir jogador",
+          "desc": "Suspensões e cartões amarelos de competições de clubes agora são zerados automaticamente quando o jogador é vendido ou transferido para outro clube (preservando lesões e suspensões de seleções), além de corrigir o filtro de competições ativas na Central de Desfalques."
+        },
+        {
           "badge": "design",
           "title": "Ordenação de países inativos em Minhas Ligas",
           "desc": "Ligas pertencentes a países inativos agora são exibidas ao final da listagem em Minhas Ligas com destaque de fundo levemente cinza."

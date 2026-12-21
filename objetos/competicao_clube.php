@@ -2164,6 +2164,27 @@ class Competicao_clube{
 		$jogos = $stmtJogos->fetchAll(PDO::FETCH_ASSOC);
 
 		if (empty($jogos)) {
+			// Verificar se o clube/seleção realmente participa desta competição
+			if ($idClube > 0) {
+				$stmtInscrito = $this->conn->prepare("SELECT 1 FROM competicao_times WHERE id_competicao = :idComp AND id_time_portal = :idClube LIMIT 1");
+				$stmtInscrito->execute([':idComp' => $idCompeticao, ':idClube' => $idClube]);
+			} else {
+				$stmtInscrito = $this->conn->prepare("SELECT 1 FROM competicao_times WHERE id_competicao = :idComp AND codigo_time = :cod AND has_team = '1' LIMIT 1");
+				$stmtInscrito->execute([':idComp' => $idCompeticao, ':cod' => abs($idClube)]);
+			}
+			if (!$stmtInscrito->fetch()) {
+				return false;
+			}
+
+			// Se a competição já possui jogos gerados, só está ativo se ainda houver jogos pendentes
+			$stmtAlgumJogo = $this->conn->prepare("SELECT 1 FROM jogos_clube WHERE competicao_id = :idComp LIMIT 1");
+			$stmtAlgumJogo->execute([':idComp' => $idCompeticao]);
+			if ($stmtAlgumJogo->fetch()) {
+				$stmtPendComp = $this->conn->prepare("SELECT 1 FROM jogos_clube WHERE competicao_id = :idComp AND status = 0 LIMIT 1");
+				$stmtPendComp->execute([':idComp' => $idCompeticao]);
+				return (bool)$stmtPendComp->fetch();
+			}
+
 			return true;
 		}
 
