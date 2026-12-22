@@ -23,6 +23,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/objetos/jogador.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/liga.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/federacoes.php");
+include_once($_SERVER['DOCUMENT_ROOT']."/objetos/competicao_clube.php");
 
 $database = new Database();
 $db = $database->getConnection();
@@ -32,6 +33,7 @@ $jogador = new Jogador($db);
 $time = new Time($db);
 $liga = new Liga($db);
 $federacao = new Federacao($db);
+$competicaoObj = new Competicao_clube($db);
 
 // query paises
 $stmt = $pais->readInfo($idPais);
@@ -79,6 +81,9 @@ include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
     <?php
     //query ligas
     $liga_stmt = $liga->readAll($from_record_num,$records_per_page,null,null,$idPais);
+    $ligasRows = $liga_stmt ? $liga_stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    $ligaIdsPais = array_map(function($r) { return intval($r['id'] ?? 0); }, $ligasRows);
+    $temporadasCountMap = $competicaoObj->contarTemporadasPorLigas($ligaIdsPais);
 
     // the page where this paging is used
     $page_url = "leaguestatus.php?country=" . $idPais . "&";
@@ -157,9 +162,10 @@ include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
                 </tr>
             </thead>
             <tbody>
-                <?php while ($row = $liga_stmt->fetch(PDO::FETCH_ASSOC)):
+                <?php foreach ($ligasRows as $row):
                     extract($row);
-                    $idLiga = $row['id'];
+                    $idLiga = intval($row['id']);
+                    $qtdTemporadasLiga = intval($temporadasCountMap[$idLiga] ?? 0);
                     $info = $liga->readInfo($idLiga);
 
                     $elencoPorTime = (int)($info['jogadores'] ?? 0);
@@ -173,6 +179,12 @@ include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
                         <td class="cell-liga">
                             <img class="logoliga" src="/images/ligas/<?php echo htmlspecialchars($logo); ?>" height="30px"/>
                             <a href="leaguestatus.php?league=<?php echo $idLiga; ?>" style="color: #0284c7; text-decoration: none; font-weight: 600;"><?php echo htmlspecialchars($row['nome']); ?></a>
+                            <?php if ($qtdTemporadasLiga > 0): ?>
+                                <a href="leaguestatus.php?league=<?php echo $idLiga; ?>#temporadas-simuladas" class="league-seasons-pill" title="Acessar temporadas simuladas desta liga">
+                                    <span class="material-symbols-outlined">emoji_events</span>
+                                    <span><?php echo $qtdTemporadasLiga; ?> <?php echo ($qtdTemporadasLiga === 1 ? 'temporada' : 'temporadas'); ?></span>
+                                </a>
+                            <?php endif; ?>
                         </td>
                         <td data-label="Nº Jogadores">
                             <span class="cell-value"><?php echo $elencoPorTime; ?></span>
@@ -197,7 +209,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
                             </span>
                         </td>
                     </tr>
-                <?php endwhile; ?>
+                <?php endforeach; ?>
             </tbody>
         </table>
     </div>

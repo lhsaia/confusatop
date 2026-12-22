@@ -411,3 +411,684 @@ body {
     max-width: fit-content;
   }
 }
+
+/* ==========================================================================
+   Temporadas Simuladas (Liga) & Pill (País)
+   ========================================================================== */
+.league-seasons-section {
+  margin: 8px 0;
+}
+
+.league-seasons-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.league-seasons-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.league-seasons-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.league-seasons-title .material-symbols-outlined {
+  color: #0284c7;
+  font-size: 1.35rem;
+}
+
+.league-seasons-count {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #0284c7;
+  background: rgba(2, 132, 199, 0.1);
+  border: 1px solid rgba(2, 132, 199, 0.25);
+  border-radius: 20px;
+  padding: 2px 10px;
+}
+
+.btn-vincular-temporada {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  background: #ffffff;
+  border: 1px solid rgba(2, 132, 199, 0.3);
+  color: #0284c7;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-vincular-temporada:hover {
+  background: rgba(2, 132, 199, 0.08);
+  border-color: #0284c7;
+  transform: translateY(-1px);
+}
+
+.btn-vincular-temporada .material-symbols-outlined {
+  font-size: 1.1rem;
+}
+
+.league-seasons-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(2, 132, 199, 0.04);
+  border: 1px dashed rgba(2, 132, 199, 0.25);
+  color: #475569;
+  font-size: 0.88rem;
+}
+
+.league-seasons-empty .material-symbols-outlined {
+  color: #0284c7;
+  font-size: 1.4rem;
+  flex-shrink: 0;
+}
+
+.league-seasons-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.season-card {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.02);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.season-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(2, 132, 199, 0.08);
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+.season-card-extra {
+  display: none;
+}
+
+.season-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.season-card-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none !important;
+  flex: 1;
+  min-width: 0;
+}
+
+.season-card-logo {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  padding: 3px;
+  flex-shrink: 0;
+}
+
+.season-card-trophy {
+  width: 28px;
+  height: 36px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.12));
+}
+
+.season-card-title-block {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.season-card-badges-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.season-year-badge {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #0369a1;
+  background: rgba(2, 132, 199, 0.1);
+  border-radius: 5px;
+  padding: 1px 7px;
+}
+
+.season-status-pill {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border-radius: 20px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+}
+
+.season-status-pill.status-em-criacao {
+  background: rgba(251, 191, 36, 0.12);
+  color: #b45309;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.season-status-pill.status-aguardando-times {
+  background: rgba(56, 189, 248, 0.12);
+  color: #0284c7;
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.season-status-pill.status-pronta-simular,
+.season-status-pill.status-em-andamento {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.season-status-pill.status-finalizada {
+  background: rgba(99, 102, 241, 0.12);
+  color: #4f46e5;
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.season-card-name {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1e293b;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.season-card-identity:hover .season-card-name {
+  color: #0284c7;
+}
+
+.btn-desvincular-temporada {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.btn-desvincular-temporada:hover {
+  color: #dc2626;
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.25);
+}
+
+.btn-desvincular-temporada .material-symbols-outlined {
+  font-size: 1.05rem;
+}
+
+.season-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #64748b;
+}
+
+.season-format-pill {
+  background: #f1f5f9;
+  color: #475569;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.season-matches-counter {
+  font-weight: 600;
+  color: #334155;
+}
+
+.season-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.06);
+  overflow: hidden;
+}
+
+.season-progress-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #38bdf8 0%, #0284c7 100%);
+  transition: width 0.4s ease;
+}
+
+.season-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.season-action-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-decoration: none !important;
+  background: #f8fafc;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: #334155 !important;
+  transition: all 0.15s ease;
+}
+
+.season-action-pill .material-symbols-outlined {
+  font-size: 0.95rem;
+}
+
+.season-action-pill:hover {
+  background: #eef2ff;
+  border-color: rgba(2, 132, 199, 0.35);
+  color: #0284c7 !important;
+}
+
+.season-action-pill.is-primary {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff !important;
+}
+
+.season-action-pill.is-primary:hover {
+  background: #0369a1;
+  color: #ffffff !important;
+}
+
+.season-action-pill.is-poltrona {
+  background: rgba(24, 55, 232, 0.08);
+  border-color: rgba(24, 55, 232, 0.22);
+  color: #1d4ed8 !important;
+}
+
+.season-action-pill.is-poltrona:hover {
+  background: rgba(24, 55, 232, 0.15);
+}
+
+.league-seasons-toggle-wrap {
+  margin-top: 14px;
+  text-align: center;
+}
+
+.btn-toggle-all-seasons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: #ffffff;
+  color: #475569;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.btn-toggle-all-seasons:hover {
+  background: #f8fafc;
+  color: #0284c7;
+  border-color: rgba(2, 132, 199, 0.3);
+}
+
+.league-aggregated-bar {
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(99, 102, 241, 0.05);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.league-aggregated-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #4338ca;
+}
+
+.league-aggregated-label .material-symbols-outlined {
+  font-size: 1.05rem;
+}
+
+.league-aggregated-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.league-aggregated-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: #ffffff;
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  color: #4338ca !important;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none !important;
+}
+
+.league-aggregated-pill:hover {
+  background: #eef2ff;
+}
+
+.league-aggregated-pill .material-symbols-outlined {
+  font-size: 0.9rem;
+}
+
+/* Pill na listagem de ligas do país (paisstatus.php) */
+.league-seasons-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: rgba(2, 132, 199, 0.1);
+  border: 1px solid rgba(2, 132, 199, 0.22);
+  color: #0369a1 !important;
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-decoration: none !important;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+
+.league-seasons-pill:hover {
+  background: rgba(2, 132, 199, 0.18);
+}
+
+.league-seasons-pill .material-symbols-outlined {
+  font-size: 0.85rem;
+}
+
+/* Modal Vincular Temporada */
+.season-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.season-modal-dialog {
+  width: 100%;
+  max-width: 560px;
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 85vh;
+}
+
+.season-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.season-modal-header h3 {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #1e293b;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.season-modal-header .material-symbols-outlined {
+  color: #0284c7;
+}
+
+.season-modal-close {
+  background: transparent;
+  border: none;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.season-modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.season-modal-desc {
+  margin: 0;
+  font-size: 0.86rem;
+  color: #475569;
+}
+
+.season-modal-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.season-modal-search-wrap .material-symbols-outlined {
+  position: absolute;
+  left: 10px;
+  color: #94a3b8;
+  font-size: 1.1rem;
+}
+
+.season-modal-search-wrap input {
+  width: 100%;
+  padding: 9px 12px 9px 34px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 9px;
+  font-size: 0.88rem;
+  outline: none;
+}
+
+.season-modal-search-wrap input:focus {
+  border-color: #0284c7;
+}
+
+.season-candidates-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.season-candidates-loading,
+.season-candidates-empty {
+  text-align: center;
+  padding: 24px 12px;
+  color: #64748b;
+  font-size: 0.86rem;
+}
+
+.season-candidate-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+  margin: 0;
+}
+
+.season-candidate-item:hover {
+  background: #f8fafc;
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
+.season-candidate-logo {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #f1f5f9;
+  flex-shrink: 0;
+}
+
+.season-candidate-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.season-candidate-title {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: #1e293b;
+}
+
+.season-candidate-year {
+  color: #0284c7;
+  font-weight: 700;
+  margin-left: 4px;
+}
+
+.season-candidate-sub {
+  font-size: 0.76rem;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.season-candidate-suggested {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 99px;
+}
+
+.season-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+  background: #f8fafc;
+}
+
+.season-modal-btn-cancel {
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  background: #ffffff;
+  color: #475569;
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.season-modal-btn-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: none;
+  background: #0284c7;
+  color: #ffffff;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.season-modal-btn-save:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .league-seasons-grid {
+    grid-template-columns: 1fr;
+  }
+}

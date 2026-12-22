@@ -120,6 +120,9 @@ include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 $tipo_competicao = intval($info['tipo'] ?? 0);
 $is_nacional = ($tipo_competicao === 1);
 $sede_nome = $info['sedeNome'] ?? '';
+$sede_id_comp = intval($info['sedeId'] ?? 0);
+$id_liga_vinculada = intval($info['id_liga'] ?? 0);
+$nome_liga_vinculada = (string)($info['ligaNome'] ?? '');
 
 // Calculate percentage for progress bar
 $percentual_times = ($total_times > 0) ? min(100, round(($times_inseridos / $total_times) * 100)) : 0;
@@ -168,6 +171,9 @@ $percentual_times = ($total_times > 0) ? min(100, round(($times_inseridos / $tot
 				<span class="hero-subtitle">
 					<span class="material-symbols-outlined">emoji_events</span>
 					Painel da Competição <?php if($is_nacional): ?>• <strong style="color: #0284c7;">Nacional (<?php echo htmlspecialchars($sede_nome); ?>)</strong><?php else: ?>• <span>Internacional</span><?php endif; ?>
+					<?php if ($id_liga_vinculada > 0 && $nome_liga_vinculada !== ''): ?>
+						• Liga: <a href="/ligas/leaguestatus.php?league=<?php echo $id_liga_vinculada; ?>" class="hero-league-link"><?php echo htmlspecialchars($nome_liga_vinculada, ENT_QUOTES, 'UTF-8'); ?></a>
+					<?php endif; ?>
 				</span>
 			</div>
 		</div>
@@ -203,6 +209,12 @@ $percentual_times = ($total_times > 0) ? min(100, round(($times_inseridos / $tot
 					<span class="material-symbols-outlined">folder_zip</span>
 					<span>Baixar Súmulas (.zip)</span>
 				</a>
+			<?php endif; ?>
+			<?php if ($isDonoOrAdmin && empty($_SESSION['emTestes'])): ?>
+				<button type="button" id="btn-vincular-liga-comp" class="btn-hero-liga" title="Vincular ou alterar a liga associada a esta competição">
+					<span class="material-symbols-outlined">link</span>
+					<span><?php echo ($id_liga_vinculada > 0) ? 'Alterar Liga' : 'Vincular à Liga'; ?></span>
+				</button>
 			<?php endif; ?>
 			<?php if ($canDelete): ?>
 				<a href="javascript:void(0)" id="btn-excluir-competicao" class="btn-hero-delete" title="Excluir Competição">
@@ -358,6 +370,34 @@ $percentual_times = ($total_times > 0) ? min(100, round(($times_inseridos / $tot
 
 </main>
 
+<?php if ($isDonoOrAdmin && empty($_SESSION['emTestes'])): ?>
+<div id="modal-vincular-liga-comp" class="comp-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modal-liga-comp-titulo">
+	<div class="comp-modal-dialog">
+		<div class="comp-modal-header">
+			<h3 id="modal-liga-comp-titulo">
+				<span class="material-symbols-outlined">link</span>
+				Vincular Competição a uma Liga
+			</h3>
+			<button type="button" class="comp-modal-close" id="btn-fechar-modal-liga-comp" aria-label="Fechar">&times;</button>
+		</div>
+		<div class="comp-modal-body">
+			<p class="comp-modal-desc">Escolha a liga à qual esta temporada pertence para exibi-la diretamente na página da liga.</p>
+			<label for="select-liga-comp" class="comp-modal-label">Liga vinculada</label>
+			<select id="select-liga-comp" class="comp-modal-select">
+				<option value="0">Carregando ligas...</option>
+			</select>
+		</div>
+		<div class="comp-modal-footer">
+			<button type="button" class="comp-modal-btn-cancel" id="btn-cancelar-modal-liga-comp">Cancelar</button>
+			<button type="button" class="comp-modal-btn-save" id="btn-salvar-liga-comp">
+				<span class="material-symbols-outlined">check</span>
+				<span>Salvar</span>
+			</button>
+		</div>
+	</div>
+</div>
+<?php endif; ?>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
 	var btnExcluir = document.getElementById('btn-excluir-competicao');
@@ -386,6 +426,92 @@ document.addEventListener('DOMContentLoaded', function() {
 				});
 			}
 		});
+	}
+	var btnVincularLiga = document.getElementById('btn-vincular-liga-comp');
+	var modalLiga = document.getElementById('modal-vincular-liga-comp');
+	if (btnVincularLiga && modalLiga) {
+		var selectLiga = document.getElementById('select-liga-comp');
+		var btnFechar = document.getElementById('btn-fechar-modal-liga-comp');
+		var btnCancelar = document.getElementById('btn-cancelar-modal-liga-comp');
+		var btnSalvar = document.getElementById('btn-salvar-liga-comp');
+		var currentLinkedLiga = <?php echo (int)$id_liga_vinculada; ?>;
+		var preferPais = <?php echo (int)$sede_id_comp; ?>;
+		var ligasLoaded = false;
+
+		function fecharModalLiga() {
+			modalLiga.style.display = 'none';
+		}
+
+		btnVincularLiga.addEventListener('click', function() {
+			modalLiga.style.display = 'flex';
+			if (!ligasLoaded) {
+				$.ajax({
+					url: '/competicoes/vincular_liga.php',
+					type: 'GET',
+					dataType: 'json',
+					data: { action: 'ligas_pais', all_user: 1, prefer_pais: preferPais }
+				}).done(function(res) {
+					selectLiga.innerHTML = '';
+					var optNone = document.createElement('option');
+					optNone.value = '0';
+					optNone.textContent = 'Nenhuma (desvincular)';
+					selectLiga.appendChild(optNone);
+
+					if (res && res.success && Array.isArray(res.ligas)) {
+						var groups = {};
+						res.ligas.forEach(function(l) {
+							var pNome = l.paisNome || 'Outras Ligas';
+							if (!groups[pNome]) {
+								groups[pNome] = document.createElement('optgroup');
+								groups[pNome].label = pNome;
+								selectLiga.appendChild(groups[pNome]);
+							}
+							var opt = document.createElement('option');
+							opt.value = String(parseInt(l.id, 10));
+							var sexoLabel = (parseInt(l.sexo, 10) === 1) ? 'F' : 'M';
+							var tierLabel = l.tier ? (' • Tier ' + l.tier) : '';
+							opt.textContent = l.nome + ' (' + sexoLabel + ')' + tierLabel;
+							groups[pNome].appendChild(opt);
+						});
+					}
+					selectLiga.value = String(currentLinkedLiga);
+					ligasLoaded = true;
+				}).fail(function() {
+					selectLiga.innerHTML = '<option value="0">Erro ao carregar ligas</option>';
+				});
+			}
+		});
+
+		if (btnFechar) btnFechar.addEventListener('click', fecharModalLiga);
+		if (btnCancelar) btnCancelar.addEventListener('click', fecharModalLiga);
+		modalLiga.addEventListener('click', function(e) {
+			if (e.target === modalLiga) fecharModalLiga();
+		});
+
+		if (btnSalvar) {
+			btnSalvar.addEventListener('click', function() {
+				btnSalvar.disabled = true;
+				$.ajax({
+					url: '/competicoes/vincular_liga.php',
+					type: 'POST',
+					dataType: 'json',
+					data: {
+						id_competicao: <?php echo (int)$idCompeticao; ?>,
+						id_liga: parseInt(selectLiga.value, 10) || 0
+					}
+				}).done(function(res) {
+					if (res && res.success) {
+						location.reload();
+					} else {
+						alert((res && res.error) || 'Não foi possível salvar o vínculo com a liga.');
+						btnSalvar.disabled = false;
+					}
+				}).fail(function() {
+					alert('Erro de comunicação ao salvar vínculo com a liga.');
+					btnSalvar.disabled = false;
+				});
+			});
+		}
 	}
 });
 </script>

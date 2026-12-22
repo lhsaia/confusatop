@@ -17,6 +17,7 @@ class Competicao_clube{
 	public $genero;
 	public $tipo;
 	public $dono;
+	public $id_liga = null;
     private static $migratedMysql = false;
  
     public function __construct($db, $skipMigration = false){
@@ -54,8 +55,14 @@ class Competicao_clube{
                     }
                 };
                 $checkMysqlCol('competicao_lista', 'trofeu', 'VARCHAR(255) NULL');
+                $checkMysqlCol('competicao_lista', 'id_liga', 'INT NULL DEFAULT NULL');
                 $checkMysqlCol('liga', 'trofeu', 'VARCHAR(255) NULL');
                 $checkMysqlCol('campeonatos_clube', 'trofeu', 'VARCHAR(255) NULL');
+
+                $resIdxLiga = $this->conn->query("SHOW INDEX FROM `competicao_lista` WHERE Key_name = 'idx_comp_lista_id_liga'");
+                if ($resIdxLiga && $resIdxLiga->rowCount() == 0) {
+                    $this->conn->exec("ALTER TABLE `competicao_lista` ADD INDEX `idx_comp_lista_id_liga` (`id_liga`)");
+                }
             }
 
             // 1. Garantir tabela competicao_alteracoes_log
@@ -257,7 +264,7 @@ class Competicao_clube{
         $query = "INSERT INTO
                     " . $this->table_name . "
                 SET
-                    nome=:nome, ano=:ano, federacao=:federacao, logo=:logo, trofeu=:trofeu, sede=:sede, genero=:genero, tipo=:tipo, dono=:dono, path=:path ";
+                    nome=:nome, ano=:ano, federacao=:federacao, logo=:logo, trofeu=:trofeu, sede=:sede, genero=:genero, tipo=:tipo, dono=:dono, path=:path, id_liga=:id_liga ";
 					
 		if($this->logo == ""){
 			$this->logo = "0.png";
@@ -267,6 +274,7 @@ class Competicao_clube{
 		}
 
         $this->path = $this->ano . "-" . $this->nome;
+        $idLigaVal = (!empty($this->id_liga) && intval($this->id_liga) > 0) ? intval($this->id_liga) : null;
 
         $stmt = $this->conn->prepare($query);
 	
@@ -294,6 +302,11 @@ class Competicao_clube{
 		$stmt->bindParam(":federacao", $this->federacao);
 		$stmt->bindParam(":dono", $this->dono);
         $stmt->bindParam(":path", $this->path);
+        if ($idLigaVal !== null) {
+            $stmt->bindValue(":id_liga", $idLigaVal, PDO::PARAM_INT);
+        } else {
+            $stmt->bindValue(":id_liga", null, PDO::PARAM_NULL);
+        }
 
         if($stmt->execute()){
 			return true;
@@ -449,7 +462,7 @@ class Competicao_clube{
         $id = intval($id);
 
 		$query = "SELECT
-					a.nome, a.ano, a.tipo, a.sede as sedeId, f.nome as federacao, p.bandeira as sede, p.nome as sedeNome, a.logo, a.trofeu, a.genero, f.id as federacaoId, a.dono, o.numero_times as total_times, 
+					a.nome, a.ano, a.tipo, a.sede as sedeId, f.nome as federacao, p.bandeira as sede, p.nome as sedeNome, a.logo, a.trofeu, a.genero, f.id as federacaoId, a.dono, a.id_liga, l.nome as ligaNome, l.logo as ligaLogo, l.tier as ligaTier, o.numero_times as total_times, 
 					(SELECT COUNT(DISTINCT codigo_time) FROM competicao_times WHERE id_competicao = a.id AND has_team = '1') as times_inseridos     
 				FROM
 					" . $this->table_name . " a
@@ -457,6 +470,8 @@ class Competicao_clube{
 					ON f.id = a.federacao
 				LEFT JOIN paises p
 					ON p.id = a.sede 
+				LEFT JOIN liga l
+					ON l.id = a.id_liga
 				LEFT JOIN competicao_opcoes o ON o.id_competicao = a.id  
 				WHERE
 					a.id = :id";
@@ -3841,6 +3856,355 @@ class Competicao_clube{
 			'skipped' => $skipped,
 			'sqlite_error' => null
 		];
+	}
+
+	/**
+	 * Vincula ou desvincula uma competição (temporada) de uma liga.
+	 */
+	public function vincularLiga($idCompeticao, $idLiga, $userId, $isAdmin = false) {
+		$idCompeticao = intval($idCompeticao);
+		$idLiga = ($idLiga !== null && $idLiga !== '' && intval($idLiga) > 0) ? intval($idLiga) : null;
+		$userId = intval($userId);
+
+		if ($idCompeticao <= 0) {
+			return ['success' => false, 'error' => 'Competição inválida.'];
+		}
+
+		$stComp = $this->conn->prepare("SELECT id, dono, id_liga FROM " . $this->table_name . " WHERE id = :id LIMIT 1");
+		$stComp->execute([':id' => $idCompeticao]);
+		$comp = $stComp->fetch(PDO::FETCH_ASSOC);
+		if (!$comp) {
+			return ['success' => false, 'error' => 'Competição não encontrada.'];
+		}
+
+		$ligaNome = null;
+		if ($idLiga !== null) {
+			$stLiga = $this->conn->prepare("SELECT l.id, l.nome, l.Pais as idPais, p.dono as idDonoPais FROM liga l LEFT JOIN paises p ON p.id = l.Pais WHERE l.id = :idLiga LIMIT 1");
+			$stLiga->execute([':idLiga' => $idLiga]);
+			$ligaRow = $stLiga->fetch(PDO::FETCH_ASSOC);
+			if (!$ligaRow) {
+				return ['success' => false, 'error' => 'Liga de destino não encontrada.'];
+			}
+			$donoComp = intval($comp['dono'] ?? 0);
+			$donoLiga = intval($ligaRow['idDonoPais'] ?? 0);
+			if (!$isAdmin && !($userId > 0 && $donoComp === $userId && $donoLiga === $userId)) {
+				return ['success' => false, 'error' => 'Sem permissão para vincular esta competição à liga selecionada.'];
+			}
+			$ligaNome = (string)$ligaRow['nome'];
+		} else {
+			$currentLigaId = intval($comp['id_liga'] ?? 0);
+			$currentLigaDono = 0;
+			if ($currentLigaId > 0) {
+				$stCurLiga = $this->conn->prepare("SELECT p.dono as idDonoPais FROM liga l LEFT JOIN paises p ON p.id = l.Pais WHERE l.id = :idLiga LIMIT 1");
+				$stCurLiga->execute([':idLiga' => $currentLigaId]);
+				$curLigaRow = $stCurLiga->fetch(PDO::FETCH_ASSOC);
+				if ($curLigaRow) {
+					$currentLigaDono = intval($curLigaRow['idDonoPais'] ?? 0);
+				}
+			}
+			$donoComp = intval($comp['dono'] ?? 0);
+			if (!$isAdmin && !($userId > 0 && ($donoComp === $userId || ($currentLigaDono > 0 && $currentLigaDono === $userId)))) {
+				return ['success' => false, 'error' => 'Sem permissão para desvincular esta competição.'];
+			}
+		}
+
+		$stUpd = $this->conn->prepare("UPDATE " . $this->table_name . " SET id_liga = :id_liga WHERE id = :id");
+		if ($idLiga !== null) {
+			$stUpd->bindValue(':id_liga', $idLiga, PDO::PARAM_INT);
+		} else {
+			$stUpd->bindValue(':id_liga', null, PDO::PARAM_NULL);
+		}
+		$stUpd->bindValue(':id', $idCompeticao, PDO::PARAM_INT);
+		if (!$stUpd->execute()) {
+			return ['success' => false, 'error' => 'Erro ao atualizar vínculo no banco de dados.'];
+		}
+
+		return [
+			'success' => true,
+			'id_liga' => $idLiga,
+			'liga_nome' => $ligaNome
+		];
+	}
+
+	/**
+	 * Lista todas as temporadas simuladas (e visões acumuladas) vinculadas a uma liga.
+	 */
+	public function listarTemporadasPorLiga($idLiga) {
+		$idLiga = intval($idLiga);
+		if ($idLiga <= 0) {
+			return ['temporadas' => [], 'agrupadas' => []];
+		}
+
+		$query = "
+			SELECT
+				a.id, a.nome, a.ano, a.logo, a.trofeu, a.genero, a.tipo, a.dono,
+				o.numero_times, o.tipocompeticao, o.turnos_pontos_corridos,
+				(CASE
+					WHEN o.id_competicao IS NULL
+					  OR CONCAT(o.numero_times, o.limite_fichas, o.subir_live, o.sorteio, o.golfora, o.finalunica, o.tipocompeticao, o.criteriodesempate, o.criteriodesempatefinal, o.suspensao, o.zeraramarelos, o.alteracoeselenco, o.jogadoresadicionais) IS NULL
+					THEN 1 ELSE 0
+				END) AS options_missing,
+				(SELECT COUNT(DISTINCT ct.codigo_time) FROM competicao_times ct WHERE ct.id_competicao = a.id AND ct.has_team = '1') AS times_inseridos,
+				COALESCE(js.total_jogos, 0) AS total_jogos,
+				COALESCE(js.jogos_simulados, 0) AS jogos_simulados,
+				COALESCE(js.jogos_pendentes, 0) AS jogos_pendentes,
+				COALESCE(js.has_knockout, 0) AS has_knockout,
+				COALESCE(js.final_simulada, 0) AS final_simulada,
+				COALESCE(js.has_split_phase2, 0) AS has_split_phase2
+			FROM " . $this->table_name . " a
+			LEFT JOIN competicao_opcoes o ON o.id_competicao = a.id
+			LEFT JOIN (
+				SELECT
+					competicao_id,
+					COUNT(*) AS total_jogos,
+					SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS jogos_simulados,
+					SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END) AS jogos_pendentes,
+					MAX(CASE WHEN fase > 2 THEN 1 ELSE 0 END) AS has_knockout,
+					SUM(CASE WHEN fase = 8 AND status = 1 THEN 1 ELSE 0 END) AS final_simulada,
+					MAX(CASE WHEN fase = 2 AND grupo IN ('T', 'R') THEN 1 ELSE 0 END) AS has_split_phase2
+				FROM jogos_clube
+				WHERE simulador_interno = 1
+				GROUP BY competicao_id
+			) js ON js.competicao_id = a.id
+			WHERE a.id_liga = :idLiga
+			ORDER BY a.ano DESC, a.id DESC
+		";
+
+		$stmt = $this->conn->prepare($query);
+		$stmt->bindValue(':idLiga', $idLiga, PDO::PARAM_INT);
+		$stmt->execute();
+		$rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+		$formatoLabels = [
+			0 => 'Misto',
+			1 => 'Mata-mata',
+			2 => 'Pontos Corridos',
+			3 => 'Conferências + Playoffs',
+			4 => 'Pontos Corridos + Split'
+		];
+
+		$temporadas = [];
+		foreach ($rows as $r) {
+			$totalTimes = intval($r['numero_times'] ?? 0);
+			$timesInseridos = intval($r['times_inseridos'] ?? 0);
+			$totalJogos = intval($r['total_jogos'] ?? 0);
+			$jogosSimulados = intval($r['jogos_simulados'] ?? 0);
+			$jogosPendentes = intval($r['jogos_pendentes'] ?? 0);
+			$hasKnockout = intval($r['has_knockout'] ?? 0) > 0;
+			$finalSimulada = intval($r['final_simulada'] ?? 0);
+			$hasSplitPhase2 = intval($r['has_split_phase2'] ?? 0) > 0;
+			$tipoFormato = isset($r['tipocompeticao']) ? intval($r['tipocompeticao']) : 0;
+			$optionsMissing = intval($r['options_missing'] ?? 0) === 1;
+
+			if ($timesInseridos === 0 && $totalJogos > 0) {
+				$timesInseridos = max($timesInseridos, $totalTimes);
+			}
+
+			$isFinalizada = false;
+			if ($hasKnockout || $tipoFormato === 3) {
+				$isFinalizada = ($finalSimulada > 0);
+			} elseif ($tipoFormato === 4) {
+				$isFinalizada = ($hasSplitPhase2 && $totalJogos > 0 && $jogosPendentes === 0 && $jogosSimulados > 0);
+			} else {
+				$isFinalizada = ($totalJogos > 0 && $jogosPendentes === 0 && $jogosSimulados > 0);
+			}
+
+			if ($optionsMissing) {
+				$statusCodigo = 0;
+				$statusLabel = 'Em criação';
+				$statusClass = 'status-em-criacao';
+			} elseif ($timesInseridos < $totalTimes) {
+				$statusCodigo = 1;
+				$statusLabel = 'Aguardando times';
+				$statusClass = 'status-aguardando-times';
+			} elseif ($isFinalizada) {
+				$statusCodigo = 4;
+				$statusLabel = 'Finalizada';
+				$statusClass = 'status-finalizada';
+			} elseif ($jogosSimulados > 0) {
+				$statusCodigo = 3;
+				$statusLabel = 'Em andamento';
+				$statusClass = 'status-em-andamento';
+			} else {
+				$statusCodigo = 2;
+				$statusLabel = 'Pronta para simular';
+				$statusClass = 'status-pronta-simular';
+			}
+
+			$progressoJogos = ($totalJogos > 0) ? min(100, (int)round(($jogosSimulados / $totalJogos) * 100)) : 0;
+
+			$temporadas[] = [
+				'id' => intval($r['id']),
+				'nome' => (string)$r['nome'],
+				'ano' => (string)($r['ano'] ?? ''),
+				'logo' => !empty($r['logo']) ? (string)$r['logo'] : '0.png',
+				'trofeu' => !empty($r['trofeu']) ? (string)$r['trofeu'] : null,
+				'genero' => intval($r['genero'] ?? 0),
+				'tipo' => intval($r['tipo'] ?? 0),
+				'dono' => intval($r['dono'] ?? 0),
+				'numero_times' => $totalTimes,
+				'times_inseridos' => $timesInseridos,
+				'formato_codigo' => $tipoFormato,
+				'formato_label' => $formatoLabels[$tipoFormato] ?? 'Competição',
+				'total_jogos' => $totalJogos,
+				'jogos_simulados' => $jogosSimulados,
+				'jogos_pendentes' => $jogosPendentes,
+				'progresso_jogos' => $progressoJogos,
+				'status_codigo' => $statusCodigo,
+				'status_label' => $statusLabel,
+				'status_class' => $statusClass
+			];
+		}
+
+		$agrupadas = [];
+		try {
+			$stAgr = $this->conn->prepare("
+				SELECT
+					ca.id, ca.nome, ca.id_competicao_1, ca.id_competicao_2, ca.dono,
+					c1.nome AS comp1_nome, c1.ano AS comp1_ano,
+					c2.nome AS comp2_nome, c2.ano AS comp2_ano
+				FROM competicoes_agrupadas ca
+				INNER JOIN " . $this->table_name . " c1 ON c1.id = ca.id_competicao_1
+				INNER JOIN " . $this->table_name . " c2 ON c2.id = ca.id_competicao_2
+				WHERE c1.id_liga = :idLiga1 OR c2.id_liga = :idLiga2
+				ORDER BY ca.id DESC
+			");
+			$stAgr->execute([':idLiga1' => $idLiga, ':idLiga2' => $idLiga]);
+			$agrupadas = $stAgr->fetchAll(PDO::FETCH_ASSOC);
+		} catch (\Throwable $e) {
+			$agrupadas = [];
+		}
+
+		return [
+			'temporadas' => $temporadas,
+			'agrupadas' => $agrupadas
+		];
+	}
+
+	/**
+	 * Lista competições ainda não vinculadas a nenhuma liga, priorizando sugestões com times da liga.
+	 */
+	public function listarCompeticoesCandidatasParaLiga($idLiga, $idPais, $nomeLiga, $userId, $isAdmin = false) {
+		$idLiga = intval($idLiga);
+		$idPais = intval($idPais);
+		$userId = intval($userId);
+
+		$whereOwner = $isAdmin ? "" : " AND a.dono = :userId";
+		$query = "
+			SELECT
+				a.id, a.nome, a.ano, a.logo, a.sede, a.tipo, a.dono,
+				p.sigla AS siglaSede, p.bandeira AS bandeiraSede,
+				COALESCE(js.total_jogos, 0) AS total_jogos,
+				COALESCE(js.jogos_simulados, 0) AS jogos_simulados,
+				(
+					SELECT COUNT(DISTINCT c.ID)
+					FROM clube c
+					WHERE c.liga = :idLigaOverlap
+					  AND (
+						EXISTS (SELECT 1 FROM competicao_times ct WHERE ct.id_competicao = a.id AND ct.id_time_portal = c.ID)
+						OR EXISTS (SELECT 1 FROM jogos_clube jc WHERE jc.competicao_id = a.id AND jc.simulador_interno = 1 AND (jc.timeA_id = c.ID OR jc.timeB_id = c.ID))
+					  )
+				) AS overlap_clubes
+			FROM " . $this->table_name . " a
+			LEFT JOIN paises p ON p.id = a.sede
+			LEFT JOIN (
+				SELECT
+					competicao_id,
+					COUNT(*) AS total_jogos,
+					SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS jogos_simulados
+				FROM jogos_clube
+				WHERE simulador_interno = 1
+				GROUP BY competicao_id
+			) js ON js.competicao_id = a.id
+			WHERE (a.id_liga IS NULL OR a.id_liga = 0)" . $whereOwner . "
+			ORDER BY a.ano DESC, a.id DESC
+		";
+
+		$stmt = $this->conn->prepare($query);
+		$stmt->bindValue(':idLigaOverlap', $idLiga, PDO::PARAM_INT);
+		if (!$isAdmin) {
+			$stmt->bindValue(':userId', $userId, PDO::PARAM_INT);
+		}
+		$stmt->execute();
+		$rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+		$normName = function_exists('mb_strtolower')
+			? mb_strtolower(trim((string)$nomeLiga), 'UTF-8')
+			: strtolower(trim((string)$nomeLiga));
+
+		$candidatas = [];
+		foreach ($rows as $r) {
+			$compName = function_exists('mb_strtolower')
+				? mb_strtolower(trim((string)$r['nome']), 'UTF-8')
+				: strtolower(trim((string)$r['nome']));
+			$overlap = intval($r['overlap_clubes'] ?? 0);
+			$sameCountry = ($idPais > 0 && intval($r['sede'] ?? 0) === $idPais);
+			$sameName = ($normName !== '' && $compName === $normName);
+			$sugerida = ($overlap > 0 || $sameName || ($sameCountry && intval($r['tipo'] ?? 0) === 1));
+
+			$candidatas[] = [
+				'id' => intval($r['id']),
+				'nome' => (string)$r['nome'],
+				'ano' => (string)($r['ano'] ?? ''),
+				'logo' => !empty($r['logo']) ? (string)$r['logo'] : '0.png',
+				'siglaSede' => (string)($r['siglaSede'] ?? ''),
+				'bandeiraSede' => (string)($r['bandeiraSede'] ?? ''),
+				'tipo' => intval($r['tipo'] ?? 0),
+				'total_jogos' => intval($r['total_jogos'] ?? 0),
+				'jogos_simulados' => intval($r['jogos_simulados'] ?? 0),
+				'overlap_clubes' => $overlap,
+				'same_country' => $sameCountry,
+				'same_name' => $sameName,
+				'sugerida' => $sugerida
+			];
+		}
+
+		usort($candidatas, function($a, $b) {
+			if ($a['sugerida'] !== $b['sugerida']) {
+				return $a['sugerida'] ? -1 : 1;
+			}
+			if ($a['overlap_clubes'] !== $b['overlap_clubes']) {
+				return $b['overlap_clubes'] - $a['overlap_clubes'];
+			}
+			if ($a['same_name'] !== $b['same_name']) {
+				return $a['same_name'] ? -1 : 1;
+			}
+			if ($a['same_country'] !== $b['same_country']) {
+				return $a['same_country'] ? -1 : 1;
+			}
+			$anoCmp = strcmp((string)$b['ano'], (string)$a['ano']);
+			if ($anoCmp !== 0) {
+				return $anoCmp;
+			}
+			return $b['id'] - $a['id'];
+		});
+
+		return array_slice($candidatas, 0, 150);
+	}
+
+	/**
+	 * Retorna o total de temporadas vinculadas para um conjunto de IDs de liga.
+	 */
+	public function contarTemporadasPorLigas($ligaIds) {
+		if (!is_array($ligaIds) || empty($ligaIds)) {
+			return [];
+		}
+		$cleanIds = array_values(array_unique(array_filter(array_map('intval', $ligaIds), function($v) {
+			return $v > 0;
+		})));
+		if (empty($cleanIds)) {
+			return [];
+		}
+
+		$placeholders = implode(',', array_fill(0, count($cleanIds), '?'));
+		$stmt = $this->conn->prepare("SELECT id_liga, COUNT(*) AS total FROM " . $this->table_name . " WHERE id_liga IN (" . $placeholders . ") GROUP BY id_liga");
+		$stmt->execute($cleanIds);
+
+		$map = [];
+		while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+			$map[intval($row['id_liga'])] = intval($row['total']);
+		}
+		return $map;
 	}
 }
 ?>

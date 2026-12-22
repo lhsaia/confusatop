@@ -2363,7 +2363,15 @@ document.addEventListener('DOMContentLoaded', () => {
     // Init loading
     FavoritesManager.initSync();
     loadMatches();
-    loadCompetitions(true);
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlCompId = parseInt(urlParams.get('comp') || '0', 10);
+    if (urlCompId > 0) {
+        currentCompId = urlCompId;
+        switchView('standings');
+        loadCompetitions(false);
+    } else {
+        loadCompetitions(true);
+    }
     pollInterval = setInterval(loadMatches, 30000);
 });
 

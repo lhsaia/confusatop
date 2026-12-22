@@ -383,6 +383,11 @@ class Liga
 
         $error_count = 0;
 
+        try {
+            $stmtUnlink = $this->conn->prepare("UPDATE competicao_lista SET id_liga = NULL WHERE id_liga = ?");
+            $stmtUnlink->execute([$idApagar]);
+        } catch (\Throwable $e) {}
+
         $selectionQuery = "UPDATE clube SET liga=0 WHERE liga=:id";
         $stmt = $this->conn->prepare($selectionQuery);
         $stmt->bindParam(1, $idApagar);

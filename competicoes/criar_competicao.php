@@ -112,6 +112,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
             $competicao->tipo = $tipo_comp;
             $competicao->genero = $_POST['genero'];
             $competicao->dono = $_SESSION['user_id'];
+            $competicao->id_liga = null;
             
             if($tipo_comp == 1){
                 // Competição Nacional: vinculada a um país obrigatório, que também é a sede
@@ -126,10 +127,30 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true && !($_SESSION['e
                 $stPaisFed->execute([$pais_nacional_id]);
                 $rPaisFed = $stPaisFed->fetch(PDO::FETCH_ASSOC);
                 $competicao->federacao = ($rPaisFed && !empty($rPaisFed['federacao'])) ? intval($rPaisFed['federacao']) : 0;
+
+                if ($fromLigaId > 0 && $leagueModeValid) {
+                    $competicao->id_liga = $fromLigaId;
+                } elseif (!empty($_POST['id_liga']) && intval($_POST['id_liga']) > 0) {
+                    $selectedLigaId = intval($_POST['id_liga']);
+                    $stValLiga = $db->prepare("SELECT l.id, l.Pais, p.dono FROM liga l LEFT JOIN paises p ON p.id = l.Pais WHERE l.id = ? LIMIT 1");
+                    $stValLiga->execute([$selectedLigaId]);
+                    $rowValLiga = $stValLiga->fetch(PDO::FETCH_ASSOC);
+                    $isAdminUser = (!empty($_SESSION['admin_status']) && intval($_SESSION['admin_status']) === 1) || !empty($_SESSION['impersonated']);
+                    if (!$rowValLiga || intval($rowValLiga['Pais'] ?? 0) !== $pais_nacional_id) {
+                        $error_msg .= "A liga selecionada não pertence ao país escolhido.<br>";
+                    } elseif (!$isAdminUser && intval($rowValLiga['dono'] ?? 0) !== intval($_SESSION['user_id'] ?? 0)) {
+                        $error_msg .= "Você não tem permissão para vincular esta competição à liga selecionada.<br>";
+                    } else {
+                        $competicao->id_liga = $selectedLigaId;
+                    }
+                }
             } else {
                 // Competição Internacional
                 $competicao->federacao = isset($_POST['federacao']) ? intval($_POST['federacao']) : 0;
                 $competicao->sede = isset($_POST['sede']) ? intval($_POST['sede']) : 0;
+                if ($fromLigaId > 0 && $leagueModeValid) {
+                    $competicao->id_liga = $fromLigaId;
+                }
             }
             
             $listaArbitros = array();
@@ -445,6 +466,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
     $formCruzamentoLiga = isset($_POST['cruzamento_interconf_liga']) ? (string)$_POST['cruzamento_interconf_liga'] : $anoDefaultCruz;
     $formFinalMandoLiga = isset($_POST['final_mando_liga']) ? (string)$_POST['final_mando_liga'] : 'neutro';
     $formTurnosSplitLiga = isset($_POST['turnos_split_liga']) ? intval($_POST['turnos_split_liga']) : 1;
+    $formIdLiga = isset($_POST['id_liga']) ? intval($_POST['id_liga']) : 0;
 
     $leagueLogoFile = ($leagueModeValid && !empty($leagueInfo['logo']) && $leagueInfo['logo'] !== '0.png') ? basename((string)$leagueInfo['logo']) : '';
     $hasLeagueLogoPreview = ($leagueLogoFile !== '' && file_exists($_SERVER['DOCUMENT_ROOT'] . '/images/ligas/' . $leagueLogoFile));
@@ -572,6 +594,15 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
                         ?>
                     </select>
                     <small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: 4px;">A sede e federação serão associadas automaticamente ao país selecionado.</small>
+                    <?php if(!($fromLigaId > 0 && $leagueModeValid)): ?>
+                    <div id='bloco-liga-vinculada' style='margin-top: 12px;'>
+                        <label for='id_liga'>Vincular a uma Liga (Opcional)</label>
+                        <select class='form-control' id='id_liga' name='id_liga'>
+                            <option value='0'>Nenhuma (não vincular a uma liga)</option>
+                        </select>
+                        <small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: 4px;">Quando vinculada, esta competição aparecerá automaticamente na página da liga como temporada simulada.</small>
+                    </div>
+                    <?php endif; ?>
                 </div>
 
                 <label>Logo da Competição</label>
@@ -705,6 +736,45 @@ $(document).ready(function(){
 
     $('#tipo').on('change', atualizarCamposTipo);
     atualizarCamposTipo();
+
+    var initialIdLiga = <?php echo intval($formIdLiga); ?>;
+    function carregarLigasDoPais(paisId, preserveVal) {
+        var $sel = $('#id_liga');
+        if (!$sel.length) return;
+        if (!paisId || parseInt(paisId, 10) <= 0) {
+            $sel.html("<option value='0'>Nenhuma (não vincular a uma liga)</option>");
+            return;
+        }
+        $.ajax({
+            url: '/competicoes/vincular_liga.php',
+            type: 'GET',
+            dataType: 'json',
+            data: { action: 'ligas_pais', id_pais: paisId }
+        }).done(function(res) {
+            var opts = "<option value='0'>Nenhuma (não vincular a uma liga)</option>";
+            if (res && res.success && Array.isArray(res.ligas)) {
+                res.ligas.forEach(function(l) {
+                    var sexoLabel = (parseInt(l.sexo, 10) === 1) ? 'F' : 'M';
+                    var tierLabel = l.tier ? (' • Tier ' + l.tier) : '';
+                    var label = $('<div>').text(l.nome + ' (' + sexoLabel + ')' + tierLabel).html();
+                    opts += "<option value='" + parseInt(l.id, 10) + "'>" + label + "</option>";
+                });
+            }
+            $sel.html(opts);
+            if (preserveVal && parseInt(preserveVal, 10) > 0) {
+                $sel.val(String(parseInt(preserveVal, 10)));
+            }
+        });
+    }
+
+    if ($('#id_liga').length) {
+        $('#pais_nacional').on('change', function() {
+            carregarLigasDoPais($(this).val(), 0);
+        });
+        if ($('#pais_nacional').val()) {
+            carregarLigasDoPais($('#pais_nacional').val(), initialIdLiga);
+        }
+    }
 
     function atualizarCamposFormatoLiga() {
         var fmt = $('#formato_liga').val();

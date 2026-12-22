@@ -13,6 +13,11 @@
       "date": "22/12/2026",
       "items": [
         {
+          "badge": "new",
+          "title": "Acesso às Temporadas Simuladas pela Página da Liga",
+          "desc": "Agora as ligas exibem uma seção dedicada de Temporadas Simuladas com status, progresso de jogos e atalhos para o Painel, Tabela & Jogos, Estatísticas e Poltrona Score (com abertura direta por competição). Novas temporadas criadas a partir da liga são vinculadas automaticamente, e donos ou administradores podem vincular ou desvincular edições existentes tanto pela página da liga quanto pelo painel da competição, além do contador de temporadas na listagem de ligas do país."
+        },
+        {
           "badge": "security",
           "title": "Permissão para Montar Campeonato em Ligas",
           "desc": "Restringida a exibição e o acesso à opção Montar Campeonato apenas ao dono do país da liga ou administradores, impedindo montar campeonatos a partir de ligas de outros usuários."

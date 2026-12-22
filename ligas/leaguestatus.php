@@ -33,6 +33,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/tecnico.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/liga.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
+include_once($_SERVER['DOCUMENT_ROOT']."/objetos/competicao_clube.php");
 
 $database = new Database();
 $db = $database->getConnection();
@@ -43,6 +44,7 @@ $time = new Time($db);
 $tecnico = new Tecnico($db);
 $liga = new Liga($db);
 $estadio = new Estadio($db);
+$competicaoObj = new Competicao_clube($db);
 
 // query times
 $info = $liga->readInfo($idLiga);
@@ -102,6 +104,12 @@ if ((int)$idPais > 0) {
 	}
 }
 $canCreateFromLeague = ($isOwnerOrAdmin && empty($_SESSION['emTestes']) && $total_rows >= 2 && $total_rows <= 128 && $isOfficialConfusaCountry);
+$isLoggedIn = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true);
+$canLinkSeasons = ($isOwnerOrAdmin && empty($_SESSION['emTestes']));
+
+$dadosTemporadas = $competicaoObj->listarTemporadasPorLiga($idLiga);
+$temporadasSimuladas = $dadosTemporadas['temporadas'];
+$temporadasAgrupadas = $dadosTemporadas['agrupadas'];
 ?>
 
 <iframe id="results_sheet" hidden></iframe>
@@ -189,6 +197,159 @@ $canCreateFromLeague = ($isOwnerOrAdmin && empty($_SESSION['emTestes']) && $tota
     </div>
 
     <hr style="border: none; border-bottom: 1px solid rgba(0,0,0,0.08); margin: 20px 0;">
+
+    <?php if (!empty($temporadasSimuladas) || !empty($temporadasAgrupadas) || $canLinkSeasons): ?>
+    <section id="temporadas-simuladas" class="league-seasons-section">
+        <div class="league-seasons-header">
+            <div class="league-seasons-title-wrap">
+                <h3 class="league-seasons-title">
+                    <span class="material-symbols-outlined">emoji_events</span>
+                    Temporadas Simuladas
+                </h3>
+                <?php if (count($temporadasSimuladas) > 0): ?>
+                    <span class="league-seasons-count"><?php echo count($temporadasSimuladas); ?></span>
+                <?php endif; ?>
+            </div>
+            <?php if ($canLinkSeasons): ?>
+                <button type="button" id="btn-abrir-vincular-temporada" class="btn-vincular-temporada">
+                    <span class="material-symbols-outlined">add_link</span>
+                    <span>Vincular Temporada</span>
+                </button>
+            <?php endif; ?>
+        </div>
+
+        <?php if (empty($temporadasSimuladas)): ?>
+            <div class="league-seasons-empty">
+                <span class="material-symbols-outlined">sports_soccer</span>
+                <span>Nenhuma temporada simulada vinculada a esta liga ainda. Crie uma nova em <strong>Montar Campeonato</strong> ou clique em <strong>Vincular Temporada</strong> para associar edições já existentes.</span>
+            </div>
+        <?php else: ?>
+            <div class="league-seasons-grid">
+                <?php foreach ($temporadasSimuladas as $idxTemp => $temp):
+                    $tempId = intval($temp['id']);
+                    $tempLogo = !empty($temp['logo']) ? basename((string)$temp['logo']) : '0.png';
+                    $tempTrofeu = !empty($temp['trofeu']) ? basename((string)$temp['trofeu']) : '';
+                    $tempUrl = $isLoggedIn
+                        ? ("/competicoes/competitionstatus.php?id=" . $tempId)
+                        : ($temp['total_jogos'] > 0 ? ("/poltronascore/?comp=" . $tempId) : ("/competicoes/competitionstatus.php?id=" . $tempId));
+                    $isExtraCard = ($idxTemp >= 6);
+                ?>
+                    <article class="season-card<?php echo $isExtraCard ? ' season-card-extra' : ''; ?>" data-season-id="<?php echo $tempId; ?>">
+                        <div class="season-card-top">
+                            <a href="<?php echo htmlspecialchars($tempUrl, ENT_QUOTES, 'UTF-8'); ?>" class="season-card-identity">
+                                <img src="/images/competicoes/<?php echo htmlspecialchars($tempLogo, ENT_QUOTES, 'UTF-8'); ?>" alt="Logo" class="season-card-logo" onerror="this.src='/images/competicoes/0.png';" loading="lazy" />
+                                <?php if ($tempTrofeu !== ''): ?>
+                                    <img src="/images/trofeus/<?php echo htmlspecialchars($tempTrofeu, ENT_QUOTES, 'UTF-8'); ?>" alt="Troféu" class="season-card-trophy" loading="lazy" />
+                                <?php endif; ?>
+                                <div class="season-card-title-block">
+                                    <div class="season-card-badges-line">
+                                        <?php if ($temp['ano'] !== ''): ?>
+                                            <span class="season-year-badge"><?php echo htmlspecialchars((string)$temp['ano'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                        <?php endif; ?>
+                                        <span class="season-status-pill <?php echo htmlspecialchars((string)$temp['status_class'], ENT_QUOTES, 'UTF-8'); ?>">
+                                            <?php echo htmlspecialchars((string)$temp['status_label'], ENT_QUOTES, 'UTF-8'); ?>
+                                        </span>
+                                    </div>
+                                    <h4 class="season-card-name"><?php echo htmlspecialchars((string)$temp['nome'], ENT_QUOTES, 'UTF-8'); ?></h4>
+                                </div>
+                            </a>
+                            <?php if ($canLinkSeasons): ?>
+                                <button type="button"
+                                        class="btn-desvincular-temporada"
+                                        data-comp-id="<?php echo $tempId; ?>"
+                                        data-comp-nome="<?php echo htmlspecialchars(trim((string)$temp['nome'] . ' ' . (string)$temp['ano']), ENT_QUOTES, 'UTF-8'); ?>"
+                                        title="Desvincular temporada desta liga">
+                                    <span class="material-symbols-outlined">link_off</span>
+                                </button>
+                            <?php endif; ?>
+                        </div>
+
+                        <div class="season-card-meta">
+                            <span class="season-format-pill"><?php echo htmlspecialchars((string)$temp['formato_label'], ENT_QUOTES, 'UTF-8'); ?></span>
+                            <span class="season-matches-counter">
+                                <?php if ($temp['total_jogos'] > 0): ?>
+                                    <?php echo intval($temp['jogos_simulados']); ?>/<?php echo intval($temp['total_jogos']); ?> jogos
+                                <?php else: ?>
+                                    <?php echo intval($temp['times_inseridos']); ?>/<?php echo intval($temp['numero_times']); ?> times
+                                <?php endif; ?>
+                            </span>
+                        </div>
+
+                        <?php if ($temp['total_jogos'] > 0): ?>
+                            <div class="season-progress-track" title="<?php echo intval($temp['progresso_jogos']); ?>% dos jogos simulados">
+                                <div class="season-progress-fill" style="width: <?php echo intval($temp['progresso_jogos']); ?>%;"></div>
+                            </div>
+                        <?php endif; ?>
+
+                        <div class="season-card-actions">
+                            <?php if ($isLoggedIn): ?>
+                                <a href="/competicoes/competitionstatus.php?id=<?php echo $tempId; ?>" class="season-action-pill is-primary">
+                                    <span class="material-symbols-outlined">dashboard</span>
+                                    <span>Painel</span>
+                                </a>
+                                <?php if (intval($temp['status_codigo']) !== 0): ?>
+                                    <a href="/competicoes/listajogos.php?id=<?php echo $tempId; ?>" class="season-action-pill">
+                                        <span class="material-symbols-outlined">calendar_month</span>
+                                        <span>Tabela & Jogos</span>
+                                    </a>
+                                    <a href="/competicoes/estatisticas.php?id=<?php echo $tempId; ?>" class="season-action-pill">
+                                        <span class="material-symbols-outlined">leaderboard</span>
+                                        <span>Estatísticas</span>
+                                    </a>
+                                <?php endif; ?>
+                                <?php if (intval($temp['total_jogos']) > 0): ?>
+                                    <a href="/poltronascore/?comp=<?php echo $tempId; ?>" class="season-action-pill is-poltrona">
+                                        <span class="material-symbols-outlined">live_tv</span>
+                                        <span>Poltrona Score</span>
+                                    </a>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <?php if (intval($temp['total_jogos']) > 0): ?>
+                                    <a href="/poltronascore/?comp=<?php echo $tempId; ?>" class="season-action-pill is-primary">
+                                        <span class="material-symbols-outlined">live_tv</span>
+                                        <span>Ver no Poltrona Score</span>
+                                    </a>
+                                <?php endif; ?>
+                                <a href="/competicoes/competitionstatus.php?id=<?php echo $tempId; ?>" class="season-action-pill">
+                                    <span class="material-symbols-outlined">dashboard</span>
+                                    <span>Painel</span>
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    </article>
+                <?php endforeach; ?>
+            </div>
+
+            <?php if (count($temporadasSimuladas) > 6): ?>
+                <div class="league-seasons-toggle-wrap">
+                    <button type="button" id="btn-toggle-all-seasons" class="btn-toggle-all-seasons" data-total="<?php echo count($temporadasSimuladas); ?>">
+                        <span class="material-symbols-outlined">expand_more</span>
+                        <span>Ver todas as <?php echo count($temporadasSimuladas); ?> temporadas</span>
+                    </button>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+
+        <?php if (!empty($temporadasAgrupadas) && $isLoggedIn): ?>
+            <div class="league-aggregated-bar">
+                <span class="league-aggregated-label">
+                    <span class="material-symbols-outlined">calculate</span>
+                    Tabelas Acumuladas:
+                </span>
+                <div class="league-aggregated-pills">
+                    <?php foreach ($temporadasAgrupadas as $agr): ?>
+                        <a href="/competicoes/soma_tabelas.php?comp1=<?php echo intval($agr['id_competicao_1']); ?>&comp2=<?php echo intval($agr['id_competicao_2']); ?>" class="league-aggregated-pill">
+                            <span><?php echo htmlspecialchars((string)$agr['nome'], ENT_QUOTES, 'UTF-8'); ?></span>
+                            <span class="material-symbols-outlined">open_in_new</span>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
+    </section>
+
+    <hr style="border: none; border-bottom: 1px solid rgba(0,0,0,0.08); margin: 20px 0;">
+    <?php endif; ?>
     
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 15px;">
         <h3 style="font-family: 'Outfit', sans-serif; color: #1e293b; font-size: 1.2rem; margin: 0;">Times na Liga</h3>
@@ -331,6 +492,37 @@ $canCreateFromLeague = ($isOwnerOrAdmin && empty($_SESSION['emTestes']) && $tota
     </div>
 </div>
 </main>
+
+<?php if ($canLinkSeasons): ?>
+<div id="modal-vincular-temporada" class="season-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modal-vincular-titulo">
+    <div class="season-modal-dialog">
+        <div class="season-modal-header">
+            <h3 id="modal-vincular-titulo">
+                <span class="material-symbols-outlined">add_link</span>
+                Vincular Temporada à Liga
+            </h3>
+            <button type="button" class="season-modal-close" id="btn-fechar-modal-vincular" aria-label="Fechar">&times;</button>
+        </div>
+        <div class="season-modal-body">
+            <p class="season-modal-desc">Selecione uma ou mais competições já cadastradas para exibi-las na página de <strong><?php echo htmlspecialchars((string)$nome_liga, ENT_QUOTES, 'UTF-8'); ?></strong>.</p>
+            <div class="season-modal-search-wrap">
+                <span class="material-symbols-outlined">search</span>
+                <input type="text" id="busca-candidata-temporada" placeholder="Filtrar por nome ou ano..." autocomplete="off" />
+            </div>
+            <div id="lista-candidatas-temporada" class="season-candidates-list">
+                <div class="season-candidates-loading">Carregando competições disponíveis...</div>
+            </div>
+        </div>
+        <div class="season-modal-footer">
+            <button type="button" class="season-modal-btn-cancel" id="btn-cancelar-modal-vincular">Cancelar</button>
+            <button type="button" class="season-modal-btn-save" id="btn-confirmar-vincular-temporadas" disabled>
+                <span class="material-symbols-outlined">check</span>
+                <span>Vincular Selecionadas</span>
+            </button>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <script>
 
@@ -810,6 +1002,173 @@ $('.salvar').click(function(){
 
      });
 
+    // Temporadas Simuladas: expandir/recolher, vincular e desvincular
+    $('#btn-toggle-all-seasons').on('click', function() {
+        var $btn = $(this);
+        var $extras = $('.season-card-extra');
+        var expanded = $btn.data('expanded') === true;
+        var total = $btn.data('total');
+        if (expanded) {
+            $extras.hide();
+            $btn.data('expanded', false);
+            $btn.find('.material-symbols-outlined').text('expand_more');
+            $btn.find('span:last').text('Ver todas as ' + total + ' temporadas');
+        } else {
+            $extras.show();
+            $btn.data('expanded', true);
+            $btn.find('.material-symbols-outlined').text('expand_less');
+            $btn.find('span:last').text('Mostrar menos');
+        }
+    });
+
+    var leagueIdAtual = <?php echo (int)$idLiga; ?>;
+    var candidatasCache = [];
+
+    function fecharModalVincularTemporada() {
+        $('#modal-vincular-temporada').fadeOut(150);
+    }
+
+    function renderListaCandidatas(filtro) {
+        var q = (filtro || '').trim().toLowerCase();
+        var filtradas = candidatasCache.filter(function(item) {
+            if (!q) return true;
+            var txt = ((item.nome || '') + ' ' + (item.ano || '')).toLowerCase();
+            return txt.indexOf(q) !== -1;
+        });
+
+        var $lista = $('#lista-candidatas-temporada');
+        if (!filtradas.length) {
+            $lista.html('<div class="season-candidates-empty">Nenhuma competição disponível encontrada para vincular.</div>');
+            $('#btn-confirmar-vincular-temporadas').prop('disabled', true);
+            return;
+        }
+
+        var html = '';
+        filtradas.forEach(function(c) {
+            var logo = c.logo ? c.logo : '0.png';
+            var nomeEsc = $('<div>').text(c.nome || '').html();
+            var anoEsc = $('<div>').text(c.ano || '').html();
+            var metaTxt = (c.total_jogos > 0)
+                ? (c.jogos_simulados + '/' + c.total_jogos + ' jogos')
+                : 'Sem jogos gerados';
+            var badgeSug = '';
+            if (c.sugerida) {
+                var hint = (c.overlap_clubes > 0) ? (' • ' + c.overlap_clubes + ' time(s) desta liga') : '';
+                badgeSug = '<span class="season-candidate-suggested">Sugerida' + hint + '</span>';
+            }
+            html += '<label class="season-candidate-item">';
+            html += '  <input type="checkbox" class="chk-candidata-temporada" value="' + parseInt(c.id, 10) + '" />';
+            html += '  <img src="/images/competicoes/' + encodeURIComponent(logo) + '" class="season-candidate-logo" onerror="this.src=\'/images/competicoes/0.png\';" alt="" />';
+            html += '  <div class="season-candidate-info">';
+            html += '    <div class="season-candidate-title">' + nomeEsc + (anoEsc ? ' <span class="season-candidate-year">' + anoEsc + '</span>' : '') + '</div>';
+            html += '    <div class="season-candidate-sub">' + metaTxt + badgeSug + '</div>';
+            html += '  </div>';
+            html += '</label>';
+        });
+        $lista.html(html);
+        atualizarBotaoConfirmarVinculo();
+    }
+
+    function atualizarBotaoConfirmarVinculo() {
+        var count = $('.chk-candidata-temporada:checked').length;
+        var $btn = $('#btn-confirmar-vincular-temporadas');
+        $btn.prop('disabled', count === 0);
+        $btn.find('span:last').text(count > 0 ? ('Vincular Selecionadas (' + count + ')') : 'Vincular Selecionadas');
+    }
+
+    $(document).on('change', '.chk-candidata-temporada', atualizarBotaoConfirmarVinculo);
+
+    $('#busca-candidata-temporada').on('input', function() {
+        renderListaCandidatas($(this).val());
+    });
+
+    $('#btn-abrir-vincular-temporada').on('click', function() {
+        $('#busca-candidata-temporada').val('');
+        $('#btn-confirmar-vincular-temporadas').prop('disabled', true);
+        $('#lista-candidatas-temporada').html('<div class="season-candidates-loading">Carregando competições disponíveis...</div>');
+        $('#modal-vincular-temporada').fadeIn(150);
+
+        $.ajax({
+            url: '/competicoes/vincular_liga.php',
+            type: 'GET',
+            dataType: 'json',
+            data: { action: 'candidatas', id_liga: leagueIdAtual }
+        }).done(function(res) {
+            if (res && res.success) {
+                candidatasCache = res.candidatas || [];
+                renderListaCandidatas('');
+            } else {
+                $('#lista-candidatas-temporada').html('<div class="season-candidates-empty">' + $('<div>').text((res && res.error) || 'Erro ao carregar competições.').html() + '</div>');
+            }
+        }).fail(function() {
+            $('#lista-candidatas-temporada').html('<div class="season-candidates-empty">Falha de comunicação com o servidor.</div>');
+        });
+    });
+
+    $('#btn-fechar-modal-vincular, #btn-cancelar-modal-vincular').on('click', fecharModalVincularTemporada);
+    $('#modal-vincular-temporada').on('click', function(e) {
+        if (e.target === this) {
+            fecharModalVincularTemporada();
+        }
+    });
+
+    $('#btn-confirmar-vincular-temporadas').on('click', function() {
+        var ids = [];
+        $('.chk-candidata-temporada:checked').each(function() {
+            ids.push($(this).val());
+        });
+        if (!ids.length) return;
+
+        var $btn = $(this);
+        $btn.prop('disabled', true);
+
+        $.ajax({
+            url: '/competicoes/vincular_liga.php',
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                id_liga: leagueIdAtual,
+                id_competicoes: ids
+            }
+        }).done(function(res) {
+            if (res && res.success) {
+                location.reload();
+            } else {
+                alert((res && res.error) || 'Não foi possível vincular as temporadas.');
+                $btn.prop('disabled', false);
+            }
+        }).fail(function() {
+            alert('Erro ao comunicar com o servidor.');
+            $btn.prop('disabled', false);
+        });
+    });
+
+    $(document).on('click', '.btn-desvincular-temporada', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var compId = $(this).data('comp-id');
+        var compNome = $(this).data('comp-nome') || 'esta temporada';
+        if (!confirm('Deseja desvincular "' + compNome + '" desta liga?\n(A competição e seus jogos não serão excluídos, apenas deixarão de aparecer aqui).')) {
+            return;
+        }
+        $.ajax({
+            url: '/competicoes/vincular_liga.php',
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                id_competicao: compId,
+                id_liga: 0
+            }
+        }).done(function(res) {
+            if (res && res.success) {
+                location.reload();
+            } else {
+                alert((res && res.error) || 'Não foi possível desvincular a temporada.');
+            }
+        }).fail(function() {
+            alert('Erro ao comunicar com o servidor.');
+        });
+    });
 
 });
 </script>
