@@ -101,7 +101,7 @@ if ((int)$idPais > 0) {
 		$isOfficialConfusaCountry = true;
 	}
 }
-$canCreateFromLeague = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true && empty($_SESSION['emTestes']) && $total_rows >= 2 && $total_rows <= 128 && $isOfficialConfusaCountry);
+$canCreateFromLeague = ($isOwnerOrAdmin && empty($_SESSION['emTestes']) && $total_rows >= 2 && $total_rows <= 128 && $isOfficialConfusaCountry);
 ?>
 
 <iframe id="results_sheet" hidden></iframe>

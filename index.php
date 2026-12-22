@@ -1,10 +1,13 @@
 <?php
 require_once $_SERVER['DOCUMENT_ROOT'] . '/config/session.php';
 include_once($_SERVER['DOCUMENT_ROOT'] . "/elements/login_info.php");
-require_once $_SERVER['DOCUMENT_ROOT'] . '/apoiar/config.php';
+$apoiarConfigPath = $_SERVER['DOCUMENT_ROOT'] . '/apoiar/config.php';
+if (is_file($apoiarConfigPath)) {
+    require_once $apoiarConfigPath;
+}
 
-$mostrarBannerApoio = apoiar_usuario_pode_ver();
-$resumoApoio = $mostrarBannerApoio ? apoiar_calcular_resumo_financeiro() : null;
+$mostrarBannerApoio = function_exists('apoiar_usuario_pode_ver') && apoiar_usuario_pode_ver();
+$resumoApoio = ($mostrarBannerApoio && function_exists('apoiar_calcular_resumo_financeiro')) ? apoiar_calcular_resumo_financeiro() : null;
 
 // Configurações do Header Dinâmico com o novo CSS
 $page_title = "CONFUSA - CONFUSA.top";

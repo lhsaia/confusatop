@@ -435,8 +435,11 @@ if (!$is_redesigned):
     <?php echo "<a class='nav-item' href='/contato.php'>Contato</a>" ?>
 	<?php echo "<a class='nav-item' href='/sugestoes'><span class='material-symbols-outlined'>chat</span>  Sugestões/Bugs</a>" ?>
     <?php
-    require_once dirname(__DIR__) . '/apoiar/config.php';
-    if (apoiar_usuario_pode_ver()) {
+    $apoiarConfigPath = dirname(__DIR__) . '/apoiar/config.php';
+    if (is_file($apoiarConfigPath)) {
+        require_once $apoiarConfigPath;
+    }
+    if (function_exists('apoiar_usuario_pode_ver') && apoiar_usuario_pode_ver()) {
         echo "<a class='nav-item' href='/apoiar'><span class='material-symbols-outlined'>volunteer_activism</span> Apoiar o projeto</a>";
     }
     ?>

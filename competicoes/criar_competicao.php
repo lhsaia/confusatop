@@ -60,9 +60,6 @@ $leagueValidation = ['valid' => [], 'invalid' => [], 'errorsByClubId' => []];
 
 if ($fromLigaId > 0) {
     $leagueInfo = $liga_read->readInfo($fromLigaId);
-    $stLeagueTeams = $db->prepare("SELECT ID, Nome, Escudo, Pais FROM clube WHERE liga = ? ORDER BY Nome ASC");
-    $stLeagueTeams->execute([$fromLigaId]);
-    $leagueTeams = $stLeagueTeams->fetchAll(PDO::FETCH_ASSOC);
 
     $idPaisLiga = intval($leagueInfo['idPais'] ?? 0);
     if (!$leagueInfo || empty($leagueInfo['nome']) || $idPaisLiga <= 0) {
@@ -71,13 +68,26 @@ if ($fromLigaId > 0) {
         $stCheckPaisLiga = $db->prepare("SELECT federacao, dono FROM paises WHERE id = ? LIMIT 1");
         $stCheckPaisLiga->execute([$idPaisLiga]);
         $rPaisLiga = $stCheckPaisLiga->fetch(PDO::FETCH_ASSOC);
-        if (!$rPaisLiga || empty($rPaisLiga['federacao']) || intval($rPaisLiga['dono']) === 0 || !in_array(intval($rPaisLiga['federacao']), [1, 2, 3, 4], true)) {
+        $donoPaisLiga = intval($rPaisLiga['dono'] ?? 0);
+        $isLeagueOwnerOrAdmin = (
+            ($donoPaisLiga > 0 && isset($_SESSION['user_id']) && intval($_SESSION['user_id']) === $donoPaisLiga) ||
+            (!empty($_SESSION['admin_status']) && intval($_SESSION['admin_status']) === 1)
+        );
+        if (!$rPaisLiga || empty($rPaisLiga['federacao']) || $donoPaisLiga === 0 || !in_array(intval($rPaisLiga['federacao']), [1, 2, 3, 4], true)) {
             $league_load_error = "Apenas ligas de países membros oficiais da CONFUSA podem gerar competições automaticamente.";
-        } elseif (count($leagueTeams) < 2 || count($leagueTeams) > 128) {
-            $league_load_error = "A liga precisa ter entre 2 e 128 times cadastrados para montar um campeonato (atual: " . count($leagueTeams) . ").";
+        } elseif (!$isLeagueOwnerOrAdmin) {
+            $league_load_error = "Você não tem permissão para montar um campeonato a partir de uma liga pertencente a outro usuário.";
         } else {
-            $leagueModeValid = true;
-            $leagueValidation = $competicao->validarIntegridadeTimesPortal($leagueTeams);
+            $stLeagueTeams = $db->prepare("SELECT ID, Nome, Escudo, Pais FROM clube WHERE liga = ? ORDER BY Nome ASC");
+            $stLeagueTeams->execute([$fromLigaId]);
+            $leagueTeams = $stLeagueTeams->fetchAll(PDO::FETCH_ASSOC);
+
+            if (count($leagueTeams) < 2 || count($leagueTeams) > 128) {
+                $league_load_error = "A liga precisa ter entre 2 e 128 times cadastrados para montar um campeonato (atual: " . count($leagueTeams) . ").";
+            } else {
+                $leagueModeValid = true;
+                $leagueValidation = $competicao->validarIntegridadeTimesPortal($leagueTeams);
+            }
         }
     }
 }

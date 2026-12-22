@@ -13,6 +13,16 @@
       "date": "22/12/2026",
       "items": [
         {
+          "badge": "security",
+          "title": "Permissão para Montar Campeonato em Ligas",
+          "desc": "Restringida a exibição e o acesso à opção Montar Campeonato apenas ao dono do país da liga ou administradores, impedindo montar campeonatos a partir de ligas de outros usuários."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Correção de avisos PHP no Octamotor e proteção do módulo Apoiar",
+          "desc": "Corrigidos avisos e depreciações de PHP 8+ nas consultas de carros e pilotos do Octamotor quando o ID não é informado ou está ausente, além de proteção preventiva no carregamento das funções do módulo de apoio."
+        },
+        {
           "badge": "bugfix",
           "title": "Correção na paginação da lista de jogos e competições",
           "desc": "Corrigido erro de índice na paginação que ocultava o último item quando o total de registros era múltiplo da quantidade por página."
