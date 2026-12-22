@@ -32,6 +32,9 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
     require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/formato_helper.php";
     $configFormato = normalizarConfigFormato($optionsComp['config_formato'] ?? null, $tipoCompeticao, $ano_competicao);
     $desempateGrupos = isset($optionsComp['desempate_grupos']) ? $optionsComp['desempate_grupos'] : 'SG,GP,VI,CD';
+    $regrasPontuacao = extrairRegrasPontuacao($optionsComp);
+    $pontosVitoria = $regrasPontuacao['vitoria'];
+    $pontosEmpate = $regrasPontuacao['empate'];
 
     // Zonas de Cores da Tabela de Classificação
     $zonasTabela = [];
@@ -407,16 +410,16 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                     $tabelaPorGrupo[$g][$idB]['gc'] += $golsA;
                     
                     if ($golsA > $golsB) {
-                        $tabelaPorGrupo[$g][$idA]['pontos'] += 3;
+                        $tabelaPorGrupo[$g][$idA]['pontos'] += $pontosVitoria;
                         $tabelaPorGrupo[$g][$idA]['vitorias']++;
                         $tabelaPorGrupo[$g][$idB]['derrotas']++;
                     } elseif ($golsB > $golsA) {
-                        $tabelaPorGrupo[$g][$idB]['pontos'] += 3;
+                        $tabelaPorGrupo[$g][$idB]['pontos'] += $pontosVitoria;
                         $tabelaPorGrupo[$g][$idB]['vitorias']++;
                         $tabelaPorGrupo[$g][$idA]['derrotas']++;
                     } else {
-                        $tabelaPorGrupo[$g][$idA]['pontos'] += 1;
-                        $tabelaPorGrupo[$g][$idB]['pontos'] += 1;
+                        $tabelaPorGrupo[$g][$idA]['pontos'] += $pontosEmpate;
+                        $tabelaPorGrupo[$g][$idB]['pontos'] += $pontosEmpate;
                         $tabelaPorGrupo[$g][$idA]['empates']++;
                         $tabelaPorGrupo[$g][$idB]['empates']++;
                     }
@@ -432,7 +435,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
     
     // Atualizar saldo de gols e ordenar cada grupo
     foreach ($tabelaPorGrupo as $g => $grupoTab) {
-        $tabelaPorGrupo[$g] = ordenarClassificacaoPorCriterios($grupoTab, $jogosConcluidosFase2, $desempateGrupos);
+        $tabelaPorGrupo[$g] = ordenarClassificacaoPorCriterios($grupoTab, $jogosConcluidosFase2, $desempateGrupos, $pontosVitoria, $pontosEmpate);
     }
     ksort($tabelaPorGrupo);
 
@@ -440,7 +443,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
     $classifConferencias = null;
     if ($tipoCompeticao === 3) {
         $divMapConf = resolverMapaDivisoesConferencias($db, $idCompeticao, $optionsComp, $configFormato);
-        $classifConferencias = calcularClassificacaoConferencias($jogosConcluidosFase2, $divMapConf, $clubes, $desempateGrupos);
+        $classifConferencias = calcularClassificacaoConferencias($jogosConcluidosFase2, $divMapConf, $clubes, $desempateGrupos, $pontosVitoria, $pontosEmpate);
     }
 
     $splitAtivo = false;
@@ -463,8 +466,8 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                     $tabelaSplitRebaixamento[] = $rowS;
                 }
             }
-            $tabelaSplitTitulo = ordenarClassificacaoPorCriterios($tabelaSplitTitulo, $jogosConcluidosFase2, $desempateGrupos);
-            $tabelaSplitRebaixamento = ordenarClassificacaoPorCriterios($tabelaSplitRebaixamento, $jogosConcluidosFase2, $desempateGrupos);
+            $tabelaSplitTitulo = ordenarClassificacaoPorCriterios($tabelaSplitTitulo, $jogosConcluidosFase2, $desempateGrupos, $pontosVitoria, $pontosEmpate);
+            $tabelaSplitRebaixamento = ordenarClassificacaoPorCriterios($tabelaSplitRebaixamento, $jogosConcluidosFase2, $desempateGrupos, $pontosVitoria, $pontosEmpate);
         }
     }
     

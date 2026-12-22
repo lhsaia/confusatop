@@ -85,16 +85,26 @@ try {
     $compDisplayName = $compInfo ? ($compInfo['nome'] . (!empty($compInfo['ano']) ? ' ' . $compInfo['ano'] : '')) : "Competição #$compId";
     $compTipo = isset($compInfo['tipo']) ? (int)$compInfo['tipo'] : 0; // 0 = Misto, 1 = Mata-mata, 2 = Pontos Corridos
 
-    // 1.1. Obter opções de classificação e zonas da tabela (competicao_opcoes)
+    // 1.1. Obter opções de classificação, pontuação e zonas da tabela (competicao_opcoes)
     $tableZones = [];
+    $ptsVitoria = 3;
+    $ptsEmpate = 1;
     try {
-        $stmtOpt = $conn->prepare("SELECT zonas_tabela FROM competicao_opcoes WHERE id_competicao = ? LIMIT 1");
+        $stmtOpt = $conn->prepare("SELECT * FROM competicao_opcoes WHERE id_competicao = ? LIMIT 1");
         $stmtOpt->execute([$compId]);
         $optRow = $stmtOpt->fetch(PDO::FETCH_ASSOC);
-        if ($optRow && !empty($optRow['zonas_tabela'])) {
-            $decoded = json_decode($optRow['zonas_tabela'], true);
-            if (is_array($decoded)) {
-                $tableZones = $decoded;
+        if ($optRow) {
+            if (!empty($optRow['zonas_tabela'])) {
+                $decoded = json_decode($optRow['zonas_tabela'], true);
+                if (is_array($decoded)) {
+                    $tableZones = $decoded;
+                }
+            }
+            if (isset($optRow['pontos_vitoria']) && $optRow['pontos_vitoria'] !== '' && $optRow['pontos_vitoria'] !== null) {
+                $ptsVitoria = max(0, min(20, (int)$optRow['pontos_vitoria']));
+            }
+            if (isset($optRow['pontos_empate']) && $optRow['pontos_empate'] !== '' && $optRow['pontos_empate'] !== null) {
+                $ptsEmpate = max(0, min(20, (int)$optRow['pontos_empate']));
             }
         }
     } catch (\Throwable $e) {}
@@ -399,21 +409,21 @@ try {
                 
                 if ($golsA > $golsB) {
                     $groups[$grpKey][$idA]['won']++;
-                    $groups[$grpKey][$idA]['points'] += 3;
+                    $groups[$grpKey][$idA]['points'] += $ptsVitoria;
                     $groups[$grpKey][$idB]['lost']++;
                     $teamForms[$idA][] = ['result' => 'V', 'opponent' => $nameB, 'score' => "$golsA-$golsB"];
                     $teamForms[$idB][] = ['result' => 'D', 'opponent' => $nameA, 'score' => "$golsB-$golsA"];
                 } elseif ($golsA < $golsB) {
                     $groups[$grpKey][$idB]['won']++;
-                    $groups[$grpKey][$idB]['points'] += 3;
+                    $groups[$grpKey][$idB]['points'] += $ptsVitoria;
                     $groups[$grpKey][$idA]['lost']++;
                     $teamForms[$idA][] = ['result' => 'D', 'opponent' => $nameB, 'score' => "$golsA-$golsB"];
                     $teamForms[$idB][] = ['result' => 'V', 'opponent' => $nameA, 'score' => "$golsB-$golsA"];
                 } else {
                     $groups[$grpKey][$idA]['drawn']++;
-                    $groups[$grpKey][$idA]['points'] += 1;
+                    $groups[$grpKey][$idA]['points'] += $ptsEmpate;
                     $groups[$grpKey][$idB]['drawn']++;
-                    $groups[$grpKey][$idB]['points'] += 1;
+                    $groups[$grpKey][$idB]['points'] += $ptsEmpate;
                     $teamForms[$idA][] = ['result' => 'E', 'opponent' => $nameB, 'score' => "$golsA-$golsB"];
                     $teamForms[$idB][] = ['result' => 'E', 'opponent' => $nameA, 'score' => "$golsB-$golsA"];
                 }
@@ -438,7 +448,7 @@ try {
     foreach ($groups as $grpName => $teamsList) {
         foreach ($teamsList as $tId => &$teamData) {
             $teamData['goal_diff'] = $teamData['goals_for'] - $teamData['goals_against'];
-            $maxPts = $teamData['played'] * 3;
+            $maxPts = $teamData['played'] * $ptsVitoria;
             $teamData['percentage'] = $maxPts > 0 ? round(($teamData['points'] / $maxPts) * 100, 1) : 0;
             $fList = $teamForms[$tId] ?? [];
             $teamData['form'] = array_slice($fList, -5);

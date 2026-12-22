@@ -33,6 +33,12 @@ if (!$isAdmin && $_SESSION['user_id'] != $dono) {
 $nome_competicao = $compInfo['nome'] ?? 'Competicao';
 $ano_competicao = $compInfo['ano'] ?? date('Y');
 
+require_once __DIR__ . '/formato_helper.php';
+$optionsComp = $competicaoObj->getOptions($idCompeticao);
+$regrasPontuacao = extrairRegrasPontuacao($optionsComp);
+$pontosVitoria = $regrasPontuacao['vitoria'];
+$pontosEmpate = $regrasPontuacao['empate'];
+
 // Conectar ao SQLite da competição
 $compDatabase = new SQLiteDatabase();
 $compDatabase->fileName = $_SERVER['DOCUMENT_ROOT']."/competicoes/databases/".$idCompeticao."-database.db3";
@@ -340,16 +346,16 @@ foreach ($jogos as $j) {
             $tabelaPorGrupo[$g][$idB]['gc'] += $golsA;
             
             if ($golsA > $golsB) {
-                $tabelaPorGrupo[$g][$idA]['pontos'] += 3;
+                $tabelaPorGrupo[$g][$idA]['pontos'] += $pontosVitoria;
                 $tabelaPorGrupo[$g][$idA]['vitorias']++;
                 $tabelaPorGrupo[$g][$idB]['derrotas']++;
             } elseif ($golsB > $golsA) {
-                $tabelaPorGrupo[$g][$idB]['pontos'] += 3;
+                $tabelaPorGrupo[$g][$idB]['pontos'] += $pontosVitoria;
                 $tabelaPorGrupo[$g][$idB]['vitorias']++;
                 $tabelaPorGrupo[$g][$idA]['derrotas']++;
             } else {
-                $tabelaPorGrupo[$g][$idA]['pontos'] += 1;
-                $tabelaPorGrupo[$g][$idB]['pontos'] += 1;
+                $tabelaPorGrupo[$g][$idA]['pontos'] += $pontosEmpate;
+                $tabelaPorGrupo[$g][$idB]['pontos'] += $pontosEmpate;
                 $tabelaPorGrupo[$g][$idA]['empates']++;
                 $tabelaPorGrupo[$g][$idB]['empates']++;
             }

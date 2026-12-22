@@ -434,6 +434,28 @@ if (!function_exists('gerarGradePosSplit')) {
     }
 }
 
+if (!function_exists('extrairRegrasPontuacao')) {
+    /**
+     * Extrai os pontos por vitória e empate das opções da competição (padrão 3 e 1, faixa 0..20).
+     *
+     * @param array|null $options
+     * @return array ['vitoria' => int, 'empate' => int]
+     */
+    function extrairRegrasPontuacao($options = null) {
+        $vitoria = 3;
+        $empate = 1;
+        if (is_array($options)) {
+            if (isset($options['pontos_vitoria']) && $options['pontos_vitoria'] !== '' && $options['pontos_vitoria'] !== null) {
+                $vitoria = max(0, min(20, intval($options['pontos_vitoria'])));
+            }
+            if (isset($options['pontos_empate']) && $options['pontos_empate'] !== '' && $options['pontos_empate'] !== null) {
+                $empate = max(0, min(20, intval($options['pontos_empate'])));
+            }
+        }
+        return ['vitoria' => $vitoria, 'empate' => $empate];
+    }
+}
+
 if (!function_exists('ordenarClassificacaoPorCriterios')) {
     /**
      * Ordena uma tabela de classificação respeitando os critérios configurados nas opções (`SG,GP,VI,CD`).
@@ -441,9 +463,13 @@ if (!function_exists('ordenarClassificacaoPorCriterios')) {
      * @param array $tabela Lista de linhas com chaves: id, pontos, vitorias, gp, gc (sg calculado automaticamente)
      * @param array $jogosConcluidos Jogos concluídos usados para Confronto Direto (CD)
      * @param string $desempateStr Ex: 'SG,GP,VI,CD'
+     * @param int $pontosVitoria Pontos atribuídos por vitória no confronto direto
+     * @param int $pontosEmpate Pontos atribuídos por empate no confronto direto
      * @return array
      */
-    function ordenarClassificacaoPorCriterios($tabela, $jogosConcluidos = [], $desempateStr = 'SG,GP,VI,CD') {
+    function ordenarClassificacaoPorCriterios($tabela, $jogosConcluidos = [], $desempateStr = 'SG,GP,VI,CD', $pontosVitoria = 3, $pontosEmpate = 1) {
+        $pontosVitoria = max(0, min(20, intval($pontosVitoria)));
+        $pontosEmpate = max(0, min(20, intval($pontosEmpate)));
         $rows = array_values($tabela);
         foreach ($rows as &$row) {
             $row['gp'] = intval($row['gp'] ?? 0);
@@ -495,12 +521,12 @@ if (!function_exists('ordenarClassificacaoPorCriterios')) {
                 $h2h[$idB][$idA]['gc'] += $gA;
 
                 if ($gA > $gB) {
-                    $h2h[$idA][$idB]['pts'] += 3;
+                    $h2h[$idA][$idB]['pts'] += $pontosVitoria;
                 } elseif ($gB > $gA) {
-                    $h2h[$idB][$idA]['pts'] += 3;
+                    $h2h[$idB][$idA]['pts'] += $pontosVitoria;
                 } else {
-                    $h2h[$idA][$idB]['pts'] += 1;
-                    $h2h[$idB][$idA]['pts'] += 1;
+                    $h2h[$idA][$idB]['pts'] += $pontosEmpate;
+                    $h2h[$idB][$idA]['pts'] += $pontosEmpate;
                 }
             }
         }
@@ -626,9 +652,13 @@ if (!function_exists('calcularClassificacaoConferencias')) {
      * @param array $teamDivisionsMap [teamId => 'A'|'B'|'C'|'D']
      * @param array $clubesMap [teamId => ['Nome' => ..., 'Escudo' => ..., 'TresLetras' => ...]]
      * @param string $desempateStr
+     * @param int $pontosVitoria
+     * @param int $pontosEmpate
      * @return array
      */
-    function calcularClassificacaoConferencias($jogosConcluidosFase2, $teamDivisionsMap, $clubesMap = [], $desempateStr = 'SG,GP,VI,CD') {
+    function calcularClassificacaoConferencias($jogosConcluidosFase2, $teamDivisionsMap, $clubesMap = [], $desempateStr = 'SG,GP,VI,CD', $pontosVitoria = 3, $pontosEmpate = 1) {
+        $pontosVitoria = max(0, min(20, intval($pontosVitoria)));
+        $pontosEmpate = max(0, min(20, intval($pontosEmpate)));
         $stats = [];
 
         $initTeam = function($tId) use (&$stats, $teamDivisionsMap, $clubesMap) {
@@ -693,16 +723,16 @@ if (!function_exists('calcularClassificacaoConferencias')) {
                 $stats[$idB]['gc'] += $gA;
 
                 if ($gA > $gB) {
-                    $stats[$idA]['pontos'] += 3;
+                    $stats[$idA]['pontos'] += $pontosVitoria;
                     $stats[$idA]['vitorias']++;
                     $stats[$idB]['derrotas']++;
                 } elseif ($gB > $gA) {
-                    $stats[$idB]['pontos'] += 3;
+                    $stats[$idB]['pontos'] += $pontosVitoria;
                     $stats[$idB]['vitorias']++;
                     $stats[$idA]['derrotas']++;
                 } else {
-                    $stats[$idA]['pontos'] += 1;
-                    $stats[$idB]['pontos'] += 1;
+                    $stats[$idA]['pontos'] += $pontosEmpate;
+                    $stats[$idB]['pontos'] += $pontosEmpate;
                     $stats[$idA]['empates']++;
                     $stats[$idB]['empates']++;
                 }
@@ -720,7 +750,7 @@ if (!function_exists('calcularClassificacaoConferencias')) {
         }
 
         foreach ($divisoes as $d => $lista) {
-            $divisoes[$d] = ordenarClassificacaoPorCriterios($lista, $jogosReg, $desempateStr);
+            $divisoes[$d] = ordenarClassificacaoPorCriterios($lista, $jogosReg, $desempateStr, $pontosVitoria, $pontosEmpate);
             if (!empty($divisoes[$d])) {
                 $divisoes[$d][0]['lider_divisao'] = true;
             }
@@ -752,8 +782,8 @@ if (!function_exists('calcularClassificacaoConferencias')) {
                 }
             }
 
-            $leadersSorted = ordenarClassificacaoPorCriterios($leaders, $jogosReg, $desempateStr);
-            $nonLeadersSorted = ordenarClassificacaoPorCriterios($nonLeaders, $jogosReg, $desempateStr);
+            $leadersSorted = ordenarClassificacaoPorCriterios($leaders, $jogosReg, $desempateStr, $pontosVitoria, $pontosEmpate);
+            $nonLeadersSorted = ordenarClassificacaoPorCriterios($nonLeaders, $jogosReg, $desempateStr, $pontosVitoria, $pontosEmpate);
 
             $seedNum = 1;
             foreach ($leadersSorted as &$lRow) {
@@ -793,7 +823,7 @@ if (!function_exists('calcularClassificacaoConferencias')) {
         }
         unset($dList);
 
-        $geral = ordenarClassificacaoPorCriterios(array_values($stats), $jogosReg, $desempateStr);
+        $geral = ordenarClassificacaoPorCriterios(array_values($stats), $jogosReg, $desempateStr, $pontosVitoria, $pontosEmpate);
 
         return [
             'divisoes' => $divisoes,

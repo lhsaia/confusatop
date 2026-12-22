@@ -26,6 +26,9 @@ $infoComp = $competicaoObj->readInfo($idCompeticao);
 $donoCompeticao = isset($infoComp['dono']) ? $infoComp['dono'] : 0;
 $isAdmin = (isset($_SESSION['admin_status']) && $_SESSION['admin_status'] == 1);
 $userLogado = $_SESSION['user_id'];
+$origem = isset($_GET['origem']) ? $_GET['origem'] : '';
+$isDonoCompeticao = ((int)$donoCompeticao > 0 && (int)$userLogado === (int)$donoCompeticao);
+$podeAcessarCompeticao = ($isAdmin || $isDonoCompeticao);
 
 // Verificar o dono do time no SQLite
 $sqliteDb = new SQLiteDatabase();
@@ -728,16 +731,25 @@ require_once $_SERVER['DOCUMENT_ROOT'] . "/elements/header.php";
                 style="width: fit-content; white-space: nowrap; background: linear-gradient(135deg, #0284c7, #0369a1); color: #fff; border: none; padding: 12px 28px; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.95rem; letter-spacing: 0.3px; box-shadow: 0 4px 12px rgba(2,132,199,0.25);">
                 💾 Salvar Escalação
             </button>
-            <a href="/competicoes/listajogos.php?id=<?php echo $idCompeticao; ?>"
-                style="display: inline-block; width: fit-content; white-space: nowrap; padding: 12px 20px; background: rgba(0,0,0,0.03); color: #475569; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.95rem; transition: all 0.2s ease;"
-                onmouseover="this.style.background='rgba(0,0,0,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.03)'">
-                ← Voltar para Jogos
-            </a>
-            <a href="competitionstatus.php?id=<?php echo $idCompeticao; ?>"
-                style="display: inline-block; width: fit-content; white-space: nowrap; padding: 12px 20px; background: rgba(0,0,0,0.03); color: #475569; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.95rem; transition: all 0.2s ease;"
-                onmouseover="this.style.background='rgba(0,0,0,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.03)'">
-                ← Voltar para a Competição
-            </a>
+            <?php if (!$podeAcessarCompeticao || $origem === 'jogos_ativos'): ?>
+                <a href="/usuario/jogos_ativos.php"
+                    style="display: inline-block; width: fit-content; white-space: nowrap; padding: 12px 20px; background: rgba(0,0,0,0.03); color: #475569; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.95rem; transition: all 0.2s ease;"
+                    onmouseover="this.style.background='rgba(0,0,0,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.03)'">
+                    ← Voltar para Próximos Jogos
+                </a>
+            <?php endif; ?>
+            <?php if ($podeAcessarCompeticao): ?>
+                <a href="/competicoes/listajogos.php?id=<?php echo $idCompeticao; ?>"
+                    style="display: inline-block; width: fit-content; white-space: nowrap; padding: 12px 20px; background: rgba(0,0,0,0.03); color: #475569; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.95rem; transition: all 0.2s ease;"
+                    onmouseover="this.style.background='rgba(0,0,0,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.03)'">
+                    ← Voltar para Jogos
+                </a>
+                <a href="competitionstatus.php?id=<?php echo $idCompeticao; ?>"
+                    style="display: inline-block; width: fit-content; white-space: nowrap; padding: 12px 20px; background: rgba(0,0,0,0.03); color: #475569; border: 1px solid rgba(0,0,0,0.08); border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 0.95rem; transition: all 0.2s ease;"
+                    onmouseover="this.style.background='rgba(0,0,0,0.06)'" onmouseout="this.style.background='rgba(0,0,0,0.03)'">
+                    ← Voltar para a Competição
+                </a>
+            <?php endif; ?>
         </div>
     </form>
 </div>
@@ -818,6 +830,14 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     atualizarLimite();
+
+    <?php if (!$podeAcessarCompeticao): ?>
+    var btnVoltarFooter = document.getElementById('botaoVoltar');
+    if (btnVoltarFooter) {
+        btnVoltarFooter.setAttribute('href', '/usuario/jogos_ativos.php');
+        btnVoltarFooter.setAttribute('title', 'Voltar para Próximos Jogos');
+    }
+    <?php endif; ?>
 });
 </script>
 

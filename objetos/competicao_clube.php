@@ -101,7 +101,9 @@ class Competicao_clube{
                         'campeonato_ranking' => "INTEGER DEFAULT 10",
                         'capacidade_minima_estadio' => "INTEGER DEFAULT 0",
                         'capacidade_minima_final' => "INTEGER DEFAULT 0",
-                        'datas_rodadas' => "TEXT NULL"
+                        'datas_rodadas' => "TEXT NULL",
+                        'pontos_vitoria' => "INTEGER DEFAULT 3",
+                        'pontos_empate' => "INTEGER DEFAULT 1"
                     ];
                     foreach ($columnsToAdd as $col => $def) {
                         if (!isset($cols[$col])) {
@@ -156,7 +158,9 @@ class Competicao_clube{
                     'campeonato_ranking' => "INT DEFAULT 10",
                     'capacidade_minima_estadio' => "INT DEFAULT 0",
                     'capacidade_minima_final' => "INT DEFAULT 0",
-                    'datas_rodadas' => "TEXT NULL"
+                    'datas_rodadas' => "TEXT NULL",
+                    'pontos_vitoria' => "INT DEFAULT 3",
+                    'pontos_empate' => "INT DEFAULT 1"
                 ];
 
                 foreach ($columnsToAdd as $col => $def) {
@@ -500,7 +504,7 @@ class Competicao_clube{
 
 		$id = htmlspecialchars(strip_tags($id));
 		$query = "SELECT
-                numero_times, limite_fichas, subir_live, sorteio, golfora, finalunica, tipocompeticao, criteriodesempate, criteriodesempatefinal, suspensao, zeraramarelos, expulso_dois_amarelos, alteracoeselenco, inicioalteracoes, fimalteracoes, jogadoresadicionais, estadios_times, desempate_grupos, num_grupos, times_por_grupo, tipo_preliminar, turnos_pontos_corridos, data_inicial, max_jogos_dia, dias_semana, intervalo_rodadas, intervalo_unidade, horarios_jogos, zonas_tabela, tipo_times, campeonato_ranking, capacidade_minima_estadio, capacidade_minima_final, datas_rodadas, config_formato  
+                numero_times, limite_fichas, subir_live, sorteio, golfora, finalunica, tipocompeticao, criteriodesempate, criteriodesempatefinal, suspensao, zeraramarelos, expulso_dois_amarelos, alteracoeselenco, inicioalteracoes, fimalteracoes, jogadoresadicionais, estadios_times, desempate_grupos, num_grupos, times_por_grupo, tipo_preliminar, turnos_pontos_corridos, data_inicial, max_jogos_dia, dias_semana, intervalo_rodadas, intervalo_unidade, horarios_jogos, zonas_tabela, tipo_times, campeonato_ranking, capacidade_minima_estadio, capacidade_minima_final, datas_rodadas, config_formato, pontos_vitoria, pontos_empate  
             FROM
                 competicao_opcoes 
             WHERE
@@ -513,7 +517,7 @@ class Competicao_clube{
 		return $options;
     }
 	
-	function alterarOpcoes($idUsuario, $numero_times, $data_limite, $subir_live, $sorteio, $gol_fora, $final_unica, $tipo_competicao, $criterio_desempate, $criterio_desempate_final, $criterio_suspensao, $zerar_amarelos, $permitir_alteracoes, $inicio_alteracoes, $fim_alteracoes, $numero_alteracoes, $id_competicao, $estadios_times = 1, $desempate_grupos = 'SG,GP,VI,CD', $num_grupos = 4, $times_por_grupo = 4, $tipo_preliminar = 1, $turnos_pontos_corridos = 2, $data_inicial = null, $max_jogos_dia = 0, $dias_semana = '', $intervalo_rodadas = 1, $horarios_jogos = '16:00', $expulso_dois_amarelos = 0, $zonas_tabela = null, $tipo_times = 0, $campeonato_ranking = 10, $capacidade_minima_estadio = 0, $capacidade_minima_final = 0, $intervalo_unidade = 'semanas', $datas_rodadas = null, $config_formato = null){
+	function alterarOpcoes($idUsuario, $numero_times, $data_limite, $subir_live, $sorteio, $gol_fora, $final_unica, $tipo_competicao, $criterio_desempate, $criterio_desempate_final, $criterio_suspensao, $zerar_amarelos, $permitir_alteracoes, $inicio_alteracoes, $fim_alteracoes, $numero_alteracoes, $id_competicao, $estadios_times = 1, $desempate_grupos = 'SG,GP,VI,CD', $num_grupos = 4, $times_por_grupo = 4, $tipo_preliminar = 1, $turnos_pontos_corridos = 2, $data_inicial = null, $max_jogos_dia = 0, $dias_semana = '', $intervalo_rodadas = 1, $horarios_jogos = '16:00', $expulso_dois_amarelos = 0, $zonas_tabela = null, $tipo_times = 0, $campeonato_ranking = 10, $capacidade_minima_estadio = 0, $capacidade_minima_final = 0, $intervalo_unidade = 'semanas', $datas_rodadas = null, $config_formato = null, $pontos_vitoria = 3, $pontos_empate = 1){
 	
 			require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
 			garantirColunaConfigFormato($this->conn);
@@ -558,6 +562,8 @@ class Competicao_clube{
 			$campeonato_ranking = intval($campeonato_ranking) > 0 ? intval($campeonato_ranking) : 10;
 			$capacidade_minima_estadio = max(0, intval($capacidade_minima_estadio));
 			$capacidade_minima_final = max(0, intval($capacidade_minima_final));
+			$pontos_vitoria = ($pontos_vitoria !== null && $pontos_vitoria !== '') ? max(0, min(20, intval($pontos_vitoria))) : 3;
+			$pontos_empate = ($pontos_empate !== null && $pontos_empate !== '') ? max(0, min(20, intval($pontos_empate))) : 1;
 			if (!empty($datas_rodadas)) {
 				require_once $_SERVER['DOCUMENT_ROOT'] . '/competicoes/calendario_helper.php';
 				$datas_rodadas = json_encode(normalizarDatasRodadas($datas_rodadas));
@@ -598,7 +604,7 @@ class Competicao_clube{
 			
 			$query = "UPDATE competicao_opcoes 
             SET
-                 numero_times =:numero_times, limite_fichas=:limite_fichas, subir_live=:subir_live, sorteio=:sorteio, golfora=:golfora, finalunica=:finalunica, tipocompeticao=:tipocompeticao, criteriodesempate=:criteriodesempate, criteriodesempatefinal=:criteriodesempatefinal, suspensao=:suspensao, zeraramarelos=:zeraramarelos, expulso_dois_amarelos=:expulso_dois_amarelos, alteracoeselenco=:alteracoeselenco, inicioalteracoes=:inicioalteracoes, fimalteracoes=:fimalteracoes, jogadoresadicionais=:numeroalteracoes, estadios_times=:estadios_times, desempate_grupos=:desempate_grupos, num_grupos=:num_grupos, times_por_grupo=:times_por_grupo, tipo_preliminar=:tipo_preliminar, turnos_pontos_corridos=:turnos_pontos_corridos, data_inicial=:data_inicial, max_jogos_dia=:max_jogos_dia, dias_semana=:dias_semana, intervalo_rodadas=:intervalo_rodadas, intervalo_unidade=:intervalo_unidade, horarios_jogos=:horarios_jogos, zonas_tabela=:zonas_tabela, tipo_times=:tipo_times, campeonato_ranking=:campeonato_ranking, capacidade_minima_estadio=:capacidade_minima_estadio, capacidade_minima_final=:capacidade_minima_final, datas_rodadas=:datas_rodadas{$configSetSql}   
+                 numero_times =:numero_times, limite_fichas=:limite_fichas, subir_live=:subir_live, sorteio=:sorteio, golfora=:golfora, finalunica=:finalunica, tipocompeticao=:tipocompeticao, criteriodesempate=:criteriodesempate, criteriodesempatefinal=:criteriodesempatefinal, suspensao=:suspensao, zeraramarelos=:zeraramarelos, expulso_dois_amarelos=:expulso_dois_amarelos, alteracoeselenco=:alteracoeselenco, inicioalteracoes=:inicioalteracoes, fimalteracoes=:fimalteracoes, jogadoresadicionais=:numeroalteracoes, estadios_times=:estadios_times, desempate_grupos=:desempate_grupos, num_grupos=:num_grupos, times_por_grupo=:times_por_grupo, tipo_preliminar=:tipo_preliminar, turnos_pontos_corridos=:turnos_pontos_corridos, data_inicial=:data_inicial, max_jogos_dia=:max_jogos_dia, dias_semana=:dias_semana, intervalo_rodadas=:intervalo_rodadas, intervalo_unidade=:intervalo_unidade, horarios_jogos=:horarios_jogos, zonas_tabela=:zonas_tabela, tipo_times=:tipo_times, campeonato_ranking=:campeonato_ranking, capacidade_minima_estadio=:capacidade_minima_estadio, capacidade_minima_final=:capacidade_minima_final, datas_rodadas=:datas_rodadas, pontos_vitoria=:pontos_vitoria, pontos_empate=:pontos_empate{$configSetSql}   
              WHERE
                 id_competicao = :idComp";
 
@@ -638,6 +644,8 @@ class Competicao_clube{
 		$stmt->bindParam(":capacidade_minima_estadio", $capacidade_minima_estadio);
 		$stmt->bindParam(":capacidade_minima_final", $capacidade_minima_final);
 		$stmt->bindParam(":datas_rodadas", $datas_rodadas);
+		$stmt->bindValue(":pontos_vitoria", $pontos_vitoria, PDO::PARAM_INT);
+		$stmt->bindValue(":pontos_empate", $pontos_empate, PDO::PARAM_INT);
 		if ($configFormatoJson !== null) {
 			$stmt->bindParam(":config_formato", $configFormatoJson);
 		}
@@ -1979,6 +1987,10 @@ class Competicao_clube{
 		if (empty($jogosComPlaceholder)) return true;
 
 		// 2. Carregar todos os jogos da fase de grupos (fase = 2)
+		require_once dirname(__DIR__) . '/competicoes/formato_helper.php';
+		$optComp = $this->getOptions($idCompeticao);
+		$regrasPts = extrairRegrasPontuacao($optComp);
+
 		$stJogosGrupos = $this->conn->prepare("
 			SELECT id, timeA_id, timeA_gols, timeB_id, timeB_gols, grupo, status, data 
 			FROM jogos_clube 
@@ -2027,16 +2039,16 @@ class Competicao_clube{
 				$tabelaPorGrupo[$grp][$tB]['gc'] += $golsA;
 
 				if ($golsA > $golsB) {
-					$tabelaPorGrupo[$grp][$tA]['pontos'] += 3;
+					$tabelaPorGrupo[$grp][$tA]['pontos'] += $regrasPts['vitoria'];
 					$tabelaPorGrupo[$grp][$tA]['vitorias']++;
 					$tabelaPorGrupo[$grp][$tB]['derrotas']++;
 				} elseif ($golsB > $golsA) {
-					$tabelaPorGrupo[$grp][$tB]['pontos'] += 3;
+					$tabelaPorGrupo[$grp][$tB]['pontos'] += $regrasPts['vitoria'];
 					$tabelaPorGrupo[$grp][$tB]['vitorias']++;
 					$tabelaPorGrupo[$grp][$tA]['derrotas']++;
 				} else {
-					$tabelaPorGrupo[$grp][$tA]['pontos'] += 1;
-					$tabelaPorGrupo[$grp][$tB]['pontos'] += 1;
+					$tabelaPorGrupo[$grp][$tA]['pontos'] += $regrasPts['empate'];
+					$tabelaPorGrupo[$grp][$tB]['pontos'] += $regrasPts['empate'];
 					$tabelaPorGrupo[$grp][$tA]['empates']++;
 					$tabelaPorGrupo[$grp][$tB]['empates']++;
 				}
@@ -2564,7 +2576,8 @@ class Competicao_clube{
 			$stmtReg->execute([':idComp' => $idCompeticao]);
 			$jogosReg = $stmtReg->fetchAll(PDO::FETCH_ASSOC);
 			$divMap = resolverMapaDivisoesConferencias($this->conn, $idCompeticao, $optComp, $cfgFormato);
-			$classifConf = calcularClassificacaoConferencias($jogosReg, $divMap, [], $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD');
+			$regrasPtsConf = extrairRegrasPontuacao($optComp);
+			$classifConf = calcularClassificacaoConferencias($jogosReg, $divMap, [], $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD', $regrasPtsConf['vitoria'], $regrasPtsConf['empate']);
 			$seedByTeam = $classifConf['seed_by_team'] ?? [];
 			$geralRank = [];
 			if (!empty($classifConf['geral'])) {
@@ -2910,7 +2923,8 @@ class Competicao_clube{
 			}
 
 			$divMap = resolverMapaDivisoesConferencias($this->conn, $idCompeticao, $optComp, $cfg);
-			$classif = calcularClassificacaoConferencias($jogosReg, $divMap, [], $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD');
+			$regrasPtsConf = extrairRegrasPontuacao($optComp);
+			$classif = calcularClassificacaoConferencias($jogosReg, $divMap, [], $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD', $regrasPtsConf['vitoria'], $regrasPtsConf['empate']);
 			$seeds1 = $classif['seeds']['1'] ?? [];
 			$seeds2 = $classif['seeds']['2'] ?? [];
 
@@ -3060,6 +3074,7 @@ class Competicao_clube{
 		}
 
 		// 3. Calcular classificação da 1ª Fase
+		$regrasPtsSplit = extrairRegrasPontuacao($optComp);
 		$stats = [];
 		$maxRoundPhase1 = 0;
 		foreach ($jogosFase1 as $j) {
@@ -3097,22 +3112,22 @@ class Competicao_clube{
 			$stats[$idB]['gp'] += $gB;
 			$stats[$idB]['gc'] += $gA;
 			if ($gA > $gB) {
-				$stats[$idA]['pontos'] += 3;
+				$stats[$idA]['pontos'] += $regrasPtsSplit['vitoria'];
 				$stats[$idA]['vitorias']++;
 				$stats[$idB]['derrotas']++;
 			} elseif ($gB > $gA) {
-				$stats[$idB]['pontos'] += 3;
+				$stats[$idB]['pontos'] += $regrasPtsSplit['vitoria'];
 				$stats[$idB]['vitorias']++;
 				$stats[$idA]['derrotas']++;
 			} else {
-				$stats[$idA]['pontos'] += 1;
-				$stats[$idB]['pontos'] += 1;
+				$stats[$idA]['pontos'] += $regrasPtsSplit['empate'];
+				$stats[$idB]['pontos'] += $regrasPtsSplit['empate'];
 				$stats[$idA]['empates']++;
 				$stats[$idB]['empates']++;
 			}
 		}
 
-		$standings = ordenarClassificacaoPorCriterios(array_values($stats), $jogosFase1, $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD');
+		$standings = ordenarClassificacaoPorCriterios(array_values($stats), $jogosFase1, $optComp['desempate_grupos'] ?? 'SG,GP,VI,CD', $regrasPtsSplit['vitoria'], $regrasPtsSplit['empate']);
 		$totalTimes = count($standings);
 		if ($totalTimes < 4) {
 			return ['advanced' => false, 'jogos_criados' => 0, 'error' => 'São necessários pelo menos 4 times para realizar o Split.'];

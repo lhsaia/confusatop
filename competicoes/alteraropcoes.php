@@ -49,6 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST'){
     $capacidade_minima_final = isset($_POST['capacidade_minima_final']) ? max(0, intval($_POST['capacidade_minima_final'])) : 0;
     $datas_rodadas = isset($_POST['datas_rodadas']) ? $_POST['datas_rodadas'] : null;
     $config_formato = isset($_POST['config_formato']) ? $_POST['config_formato'] : null;
+    $pontos_vitoria = (isset($_POST['pontos_vitoria']) && $_POST['pontos_vitoria'] !== '') ? max(0, min(20, intval($_POST['pontos_vitoria']))) : 3;
+    $pontos_empate = (isset($_POST['pontos_empate']) && $_POST['pontos_empate'] !== '') ? max(0, min(20, intval($_POST['pontos_empate']))) : 1;
 
     $arbitroIds = (isset($_POST['arbitros']) && is_array($_POST['arbitros']))
         ? array_values(array_filter(array_map('intval', $_POST['arbitros']), function($id) { return $id > 0; }))
@@ -70,7 +72,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST'){
         ]));
     }
 	
-	if($competicao->alterarOpcoes($idUsuario, $_POST['numero_times'], $_POST['data_limite'], $_POST['subir_live'], $_POST['sorteio'], $_POST['gol_fora'], $_POST['final_unica'], $_POST['tipo_competicao'], $_POST['criterio_desempate'], $_POST['criterio_desempate_final'], $_POST['criterio_suspensao'], $_POST['zerar_amarelos'], $_POST['permitir_alteracoes'], $_POST['inicio_alteracoes'], $_POST['fim_alteracoes'], $_POST['numero_alteracoes'], $idCompeticao, $estadios_times, $desempate_grupos, $num_grupos, $times_por_grupo, $tipo_preliminar, $turnos_pontos_corridos, $data_inicial, $max_jogos_dia, $dias_semana, $intervalo_rodadas, $horarios_jogos, $expulso_dois_amarelos, $zonas_tabela, $tipo_times, $campeonato_ranking, $capacidade_minima_estadio, $capacidade_minima_final, $intervalo_unidade, $datas_rodadas, $config_formato)){
+	if($competicao->alterarOpcoes($idUsuario, $_POST['numero_times'], $_POST['data_limite'], $_POST['subir_live'], $_POST['sorteio'], $_POST['gol_fora'], $_POST['final_unica'], $_POST['tipo_competicao'], $_POST['criterio_desempate'], $_POST['criterio_desempate_final'], $_POST['criterio_suspensao'], $_POST['zerar_amarelos'], $_POST['permitir_alteracoes'], $_POST['inicio_alteracoes'], $_POST['fim_alteracoes'], $_POST['numero_alteracoes'], $idCompeticao, $estadios_times, $desempate_grupos, $num_grupos, $times_por_grupo, $tipo_preliminar, $turnos_pontos_corridos, $data_inicial, $max_jogos_dia, $dias_semana, $intervalo_rodadas, $horarios_jogos, $expulso_dois_amarelos, $zonas_tabela, $tipo_times, $campeonato_ranking, $capacidade_minima_estadio, $capacidade_minima_final, $intervalo_unidade, $datas_rodadas, $config_formato, $pontos_vitoria, $pontos_empate)){
 		$is_success = true;
 	} else {
 		$is_success = false;

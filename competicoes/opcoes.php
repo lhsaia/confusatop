@@ -456,8 +456,22 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 		while (count($criterios_selecionados) < 4) {
 			$criterios_selecionados[] = 'SG';
 		}
+		$pontos_vitoria_val = (isset($options['pontos_vitoria']) && $options['pontos_vitoria'] !== '' && $options['pontos_vitoria'] !== null) ? intval($options['pontos_vitoria']) : 3;
+		$pontos_empate_val = (isset($options['pontos_empate']) && $options['pontos_empate'] !== '' && $options['pontos_empate'] !== null) ? intval($options['pontos_empate']) : 1;
 		?>
 		<div id="secao_desempate_grupos" style="<?php echo ($options['tipocompeticao'] == 1 ? 'display:none;' : ''); ?>">
+			<div style="display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 18px;">
+				<div style="flex: 1; min-width: 160px;">
+					<label for='input_pontos_vitoria' style="margin-top:0;">Pontos por Vitória</label>
+					<input type='number' min='0' max='20' name='input_pontos_vitoria' id='input_pontos_vitoria' value='<?php echo $pontos_vitoria_val; ?>'/>
+				</div>
+				<div style="flex: 1; min-width: 160px;">
+					<label for='input_pontos_empate' style="margin-top:0;">Pontos por Empate</label>
+					<input type='number' min='0' max='20' name='input_pontos_empate' id='input_pontos_empate' value='<?php echo $pontos_empate_val; ?>'/>
+				</div>
+			</div>
+			<small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: -12px; margin-bottom: 16px;">Padrão: 3 pontos por vitória e 1 ponto por empate. Aplica-se à classificação, aproveitamento e confronto direto.</small>
+
 			<label>Critérios de Desempate (Fase de Grupos) - Ordem de Prioridade</label>
 			<div style="display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px;">
 				<div style="flex: 1; min-width: 150px;">
@@ -2184,6 +2198,11 @@ $(document).ready(function($){
 			$("#desempate_grupo_4").val()
 		].join(',');
 
+		let ptsVitRaw = parseInt($("#input_pontos_vitoria").val(), 10);
+		let ptsEmpRaw = parseInt($("#input_pontos_empate").val(), 10);
+		let pontos_vitoria = isNaN(ptsVitRaw) ? 3 : Math.max(0, Math.min(20, ptsVitRaw));
+		let pontos_empate = isNaN(ptsEmpRaw) ? 1 : Math.max(0, Math.min(20, ptsEmpRaw));
+
 		// Opções e Parâmetros Hexacolor
 		let hexa_balizamento = $("#input_hexa_balizamento").val();
 		let hexa_subs = $("#input_hexa_subs").val();
@@ -2233,6 +2252,8 @@ $(document).ready(function($){
 		formData.append('capacidade_minima_estadio',capacidade_minima_estadio);
 		formData.append('capacidade_minima_final',capacidade_minima_final);
 		formData.append('desempate_grupos',desempate_grupos);
+		formData.append('pontos_vitoria',pontos_vitoria);
+		formData.append('pontos_empate',pontos_empate);
 		formData.append('data_inicial',data_inicial);
 		formData.append('max_jogos_dia',max_jogos_dia);
 		formData.append('dias_semana',dias_semana);

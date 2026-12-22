@@ -10,6 +10,7 @@ if (!isset($_SESSION['loggedin']) || $_SESSION['loggedin'] !== true) {
 include_once($_SERVER['DOCUMENT_ROOT'] . "/config/database.php");
 include_once($_SERVER['DOCUMENT_ROOT'] . "/config/sqliteDatabase.php");
 include_once($_SERVER['DOCUMENT_ROOT'] . "/objetos/competicao_clube.php");
+require_once __DIR__ . '/formato_helper.php';
 
 $database = new Database();
 $db = $database->getConnection();
@@ -45,10 +46,15 @@ $infoComp1 = $idComp1 > 0 ? $competicaoObj->readInfo($idComp1) : null;
 $infoComp2 = $idComp2 > 0 ? $competicaoObj->readInfo($idComp2) : null;
 
 // Função auxiliar para processar uma competição
-function processarDadosCompeticao($compId, $db, $clubesPortal, $infoComp) {
+function processarDadosCompeticao($compId, $db, $clubesPortal, $infoComp, $competicaoObj = null) {
     if ($compId <= 0 || !$infoComp) {
         return null;
     }
+
+    $optComp = $competicaoObj ? $competicaoObj->getOptions($compId) : null;
+    $regrasPts = extrairRegrasPontuacao($optComp);
+    $ptsVitoria = $regrasPts['vitoria'];
+    $ptsEmpate = $regrasPts['empate'];
 
     $nomeComp = $infoComp['nome'] ?? '';
     $anoComp = $infoComp['ano'] ?? '';
@@ -153,6 +159,7 @@ function processarDadosCompeticao($compId, $db, $clubesPortal, $infoComp) {
                             'sigla' => $c['TresLetras'] ?? '',
                             'jogos' => 0,
                             'pontos' => 0,
+                            'max_pontos' => 0,
                             'vitorias' => 0,
                             'empates' => 0,
                             'derrotas' => 0,
@@ -165,22 +172,24 @@ function processarDadosCompeticao($compId, $db, $clubesPortal, $infoComp) {
 
                 $tabela[$idA]['jogos']++;
                 $tabela[$idB]['jogos']++;
+                $tabela[$idA]['max_pontos'] += $ptsVitoria;
+                $tabela[$idB]['max_pontos'] += $ptsVitoria;
                 $tabela[$idA]['gp'] += $golsA;
                 $tabela[$idB]['gp'] += $golsB;
                 $tabela[$idA]['gc'] += $golsB;
                 $tabela[$idB]['gc'] += $golsA;
 
                 if ($golsA > $golsB) {
-                    $tabela[$idA]['pontos'] += 3;
+                    $tabela[$idA]['pontos'] += $ptsVitoria;
                     $tabela[$idA]['vitorias']++;
                     $tabela[$idB]['derrotas']++;
                 } elseif ($golsB > $golsA) {
-                    $tabela[$idB]['pontos'] += 3;
+                    $tabela[$idB]['pontos'] += $ptsVitoria;
                     $tabela[$idB]['vitorias']++;
                     $tabela[$idA]['derrotas']++;
                 } else {
-                    $tabela[$idA]['pontos'] += 1;
-                    $tabela[$idB]['pontos'] += 1;
+                    $tabela[$idA]['pontos'] += $ptsEmpate;
+                    $tabela[$idB]['pontos'] += $ptsEmpate;
                     $tabela[$idA]['empates']++;
                     $tabela[$idB]['empates']++;
                 }
@@ -270,8 +279,8 @@ function processarDadosCompeticao($compId, $db, $clubesPortal, $infoComp) {
     ];
 }
 
-$dadosComp1 = processarDadosCompeticao($idComp1, $db, $clubesPortal, $infoComp1);
-$dadosComp2 = processarDadosCompeticao($idComp2, $db, $clubesPortal, $infoComp2);
+$dadosComp1 = processarDadosCompeticao($idComp1, $db, $clubesPortal, $infoComp1, $competicaoObj);
+$dadosComp2 = processarDadosCompeticao($idComp2, $db, $clubesPortal, $infoComp2, $competicaoObj);
 
 // Consolidação Acumulada
 $tabelaAcumulada = [];
@@ -291,6 +300,7 @@ if ($dadosComp1 || $dadosComp2) {
                     'sigla' => $row['sigla'],
                     'jogos' => 0,
                     'pontos' => 0,
+                    'max_pontos' => 0,
                     'vitorias' => 0,
                     'empates' => 0,
                     'derrotas' => 0,
@@ -306,6 +316,7 @@ if ($dadosComp1 || $dadosComp2) {
 
             $tabelaAcumulada[$idC]['jogos'] += $row['jogos'];
             $tabelaAcumulada[$idC]['pontos'] += $row['pontos'];
+            $tabelaAcumulada[$idC]['max_pontos'] += $row['max_pontos'] ?? ($row['jogos'] * 3);
             $tabelaAcumulada[$idC]['vitorias'] += $row['vitorias'];
             $tabelaAcumulada[$idC]['empates'] += $row['empates'];
             $tabelaAcumulada[$idC]['derrotas'] += $row['derrotas'];
@@ -528,7 +539,7 @@ include_once($_SERVER['DOCUMENT_ROOT'] . "/elements/header.php");
                                 $pos = 1;
                                 $tot = count($tabelaAcumulada);
                                 foreach ($tabelaAcumulada as $team):
-                                    $aprov = ($team['jogos'] > 0) ? round(($team['pontos'] / ($team['jogos'] * 3)) * 100, 1) : 0;
+                                    $aprov = ($team['max_pontos'] > 0) ? round(($team['pontos'] / $team['max_pontos']) * 100, 1) : 0;
                                     $posClass = '';
                                     if ($pos <= 4) $posClass = 'zone-g4';
                                     elseif ($pos > $tot - 4 && $tot > 8) $posClass = 'zone-relegation';
