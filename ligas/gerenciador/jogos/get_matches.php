@@ -12,7 +12,7 @@
 
     // Uses the same generic search as ranking, which works well for general listing
     $stmt = $jogo->pesquisaGeral($item_pesquisado);
-    $return_arr = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    $return_arr = $jogo->aplicarHistoricoEmJogos($stmt->fetchAll(PDO::FETCH_ASSOC));
     
     echo json_encode($return_arr);
  ?>

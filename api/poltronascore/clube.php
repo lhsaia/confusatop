@@ -6,6 +6,10 @@ require_once isset($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '
     ? $_SERVER['DOCUMENT_ROOT'] . '/config/database.php' 
     : dirname(__DIR__, 2) . '/config/database.php';
 
+require_once isset($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '' 
+    ? $_SERVER['DOCUMENT_ROOT'] . '/objetos/clube_historico.php' 
+    : dirname(__DIR__, 2) . '/objetos/clube_historico.php';
+
 $clubId = isset($_GET['id']) ? (int)$_GET['id'] : 0;
 $clubNameParam = trim($_GET['nome'] ?? '');
 $genderParam = isset($_GET['sexo']) ? (int)$_GET['sexo'] : (isset($_GET['genero']) ? (int)$_GET['genero'] : null);
@@ -154,6 +158,27 @@ try {
             ]);
         }
         $club = $stmtC ? $stmtC->fetch(PDO::FETCH_ASSOC) : null;
+    }
+
+    if (!$club && !empty($clubNameParam)) {
+        $clubeHistLookup = new ClubeHistorico($conn);
+        $histClubId = $clubeHistLookup->buscarClubeIdPorNome($clubNameParam, true, null, $genderParam);
+        if ($histClubId <= 0) {
+            $histClubId = $clubeHistLookup->buscarClubeIdPorNome($clubNameParam, false, null, $genderParam);
+        }
+        if ($histClubId > 0) {
+            $stmtC = $conn->prepare("
+                SELECT c.*, e.Nome as estadio_nome, e.Capacidade as estadio_capacidade, e.foto as estadio_foto,
+                       p.nome as pais_nome, p.bandeira as pais_bandeira
+                FROM clube c
+                LEFT JOIN estadio e ON e.ID = c.Estadio
+                LEFT JOIN paises p ON p.id = c.Pais
+                WHERE c.ID = ?
+                LIMIT 1
+            ");
+            $stmtC->execute([$histClubId]);
+            $club = $stmtC ? $stmtC->fetch(PDO::FETCH_ASSOC) : null;
+        }
     }
 
     if (!$club && !empty($clubNameParam)) {
@@ -423,11 +448,32 @@ try {
     $previousMatches = [];
     $nextMatches = [];
 
+    $histMapMatches = [];
+    $historicoIdentidades = [];
+    if ($clubId > 0) {
+        $clubeHistObj = new ClubeHistorico($conn);
+        $historicoIdentidades = $clubeHistObj->listarPorClube($clubId);
+        $oppIds = [];
+        foreach ($allMatches as $m) {
+            $isH = ((int)$m['timeA_id'] === $clubId);
+            $oId = $isH ? (int)$m['timeB_id'] : (int)$m['timeA_id'];
+            if ($oId > 0) $oppIds[$oId] = $oId;
+        }
+        if (!empty($oppIds)) {
+            $histMapMatches = $clubeHistObj->carregarMapaPorClubes(array_values($oppIds));
+        }
+    }
+
     foreach ($allMatches as $m) {
         $isHome = ((int)$m['timeA_id'] === $clubId);
         $opponent = $isHome ? ($m['timeB_nome'] ?? '') : ($m['timeA_nome'] ?? '');
         $opponentId = $isHome ? (int)$m['timeB_id'] : (int)$m['timeA_id'];
         $opponentLogoRaw = $isHome ? $m['escudoB'] : $m['escudoA'];
+        if ($opponentId > 0 && !empty($m['data']) && !empty($histMapMatches[$opponentId])) {
+            $resOpp = ClubeHistorico::resolverNoMapa($histMapMatches, $opponentId, $m['data'], $opponent, $opponentLogoRaw ?: '0.png');
+            $opponent = $resOpp['nome'];
+            $opponentLogoRaw = $resOpp['escudo'];
+        }
 
         if (empty($opponent) && !empty($m['competicao_id'])) {
             $compId = (int)$m['competicao_id'];
@@ -538,7 +584,8 @@ try {
             'matches' => [
                 'previous' => $previousMatches,
                 'next' => array_reverse($nextMatches)
-            ]
+            ],
+            'historico_identidades' => $historicoIdentidades
         ]
     ], JSON_UNESCAPED_UNICODE);
 

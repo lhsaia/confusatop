@@ -624,14 +624,17 @@ if (isset($_POST['ajax'])) {
                         $t_name_html = htmlspecialchars($t_name_decoded, ENT_QUOTES, 'UTF-8');
                         $t_sigla = (string)$xml->clube->TresLetras;
                         
+                        require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/clube_historico.php';
+                        new ClubeHistorico($db);
+
                         if ($is_admin) {
-                            $stmt_t = $db->prepare("SELECT c.ID, c.Nome, c.liga, c.Sexo, l.Nome AS NomeLiga FROM clube c LEFT JOIN liga l ON c.liga = l.ID WHERE (c.Nome = ? OR c.Nome = ? OR c.TresLetras = ?) AND c.Sexo = ?");
-                            $stmt_t->execute([$t_name_decoded, $t_name_html, $t_sigla, $sexo]);
+                            $stmt_t = $db->prepare("SELECT c.ID, c.Nome, c.liga, c.Sexo, l.Nome AS NomeLiga FROM clube c LEFT JOIN liga l ON c.liga = l.ID WHERE ((c.Nome = ? OR c.Nome = ? OR c.TresLetras = ?) OR EXISTS (SELECT 1 FROM clube_historico ch WHERE ch.clube_id = c.ID AND (ch.nome = ? OR ch.nome = ? OR ch.sigla = ?))) AND c.Sexo = ?");
+                            $stmt_t->execute([$t_name_decoded, $t_name_html, $t_sigla, $t_name_decoded, $t_name_html, $t_sigla, $sexo]);
                             $t_matches = $stmt_t->fetchAll(PDO::FETCH_ASSOC);
                         } else {
                             // Non-admin: JAMAIS vincula times com outros países; apenas no mesmo país/dono e mesmo sexo
-                            $stmt_t = $db->prepare("SELECT c.ID, c.Nome, c.liga, c.Sexo, l.Nome AS NomeLiga FROM clube c INNER JOIN liga l ON c.liga = l.ID INNER JOIN paises p ON l.pais = p.id WHERE (c.Nome = ? OR c.Nome = ? OR c.TresLetras = ?) AND (c.Pais = ? OR l.pais = ?) AND c.Sexo = ? AND p.dono = ?");
-                            $stmt_t->execute([$t_name_decoded, $t_name_html, $t_sigla, $country_id, $country_id, $sexo, $_SESSION['user_id']]);
+                            $stmt_t = $db->prepare("SELECT c.ID, c.Nome, c.liga, c.Sexo, l.Nome AS NomeLiga FROM clube c INNER JOIN liga l ON c.liga = l.ID INNER JOIN paises p ON l.pais = p.id WHERE ((c.Nome = ? OR c.Nome = ? OR c.TresLetras = ?) OR EXISTS (SELECT 1 FROM clube_historico ch WHERE ch.clube_id = c.ID AND (ch.nome = ? OR ch.nome = ? OR ch.sigla = ?))) AND (c.Pais = ? OR l.pais = ?) AND c.Sexo = ? AND p.dono = ?");
+                            $stmt_t->execute([$t_name_decoded, $t_name_html, $t_sigla, $t_name_decoded, $t_name_html, $t_sigla, $country_id, $country_id, $sexo, $_SESSION['user_id']]);
                             $t_matches = $stmt_t->fetchAll(PDO::FETCH_ASSOC);
                         }
 

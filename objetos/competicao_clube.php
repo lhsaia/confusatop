@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/clube_historico.php';
 class Competicao_clube{
  
     // conexão de banco de dados e nome da tabela
@@ -749,6 +750,23 @@ class Competicao_clube{
 
         $stmt->execute();
 		$result = $stmt->fetch(PDO::FETCH_ASSOC);
+		if ($result && !empty($result['data'])) {
+			$ch = new ClubeHistorico($this->conn);
+			$ids = [];
+			if (!empty($result['timeA_id']) && (int)$result['timeA_id'] > 0) $ids[] = (int)$result['timeA_id'];
+			if (!empty($result['timeB_id']) && (int)$result['timeB_id'] > 0) $ids[] = (int)$result['timeB_id'];
+			if (!empty($ids)) {
+				$mapa = $ch->carregarMapaPorClubes($ids);
+				if (!empty($result['timeA_id']) && (int)$result['timeA_id'] > 0) {
+					$resA = ClubeHistorico::resolverNoMapa($mapa, (int)$result['timeA_id'], $result['data'], $result['timeA_nome'] ?? '');
+					$result['timeA_nome'] = $resA['nome'];
+				}
+				if (!empty($result['timeB_id']) && (int)$result['timeB_id'] > 0) {
+					$resB = ClubeHistorico::resolverNoMapa($mapa, (int)$result['timeB_id'], $result['data'], $result['timeB_nome'] ?? '');
+					$result['timeB_nome'] = $resB['nome'];
+				}
+			}
+		}
 		return $result;
 
 	}

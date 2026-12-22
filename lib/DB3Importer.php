@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once $_SERVER['DOCUMENT_ROOT'] . '/config/database.php';
 require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/paises.php';
 require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/time.php';
+require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/clube_historico.php';
 require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/jogador.php';
 require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/estadio.php';
 require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/clima.php';
@@ -192,6 +193,23 @@ class DB3Importer {
             $normC = $this->normalizeName($cRow['Nome']);
             $existingClubByName[$normC] = $cRow;
         }
+        try {
+            new ClubeHistorico($this->mysqlDb);
+            $stmtCHAll = $this->mysqlDb->prepare("
+                SELECT ch.nome AS hist_nome, c.ID, c.Nome, c.TresLetras, c.externalID, c.Estadio, c.Escudo, c.Uniforme1, c.Uniforme2, c.liga, c.status
+                FROM clube_historico ch
+                INNER JOIN clube c ON c.ID = ch.clube_id
+                WHERE c.Pais = ? AND c.Sexo = ?
+                ORDER BY ch.data_fim DESC, ch.id DESC
+            ");
+            $stmtCHAll->execute([$idPais, $sexo]);
+            while ($chRow = $stmtCHAll->fetch(PDO::FETCH_ASSOC)) {
+                $normHist = $this->normalizeName($chRow['hist_nome']);
+                if ($normHist !== '' && !isset($existingClubByName[$normHist])) {
+                    $existingClubByName[$normHist] = $chRow;
+                }
+            }
+        } catch (\Throwable $e) {}
 
         // 4. Jogadores existentes vinculados ao país ou clubes do país no gênero
         $existingJogByExtId = [];
@@ -745,6 +763,23 @@ class DB3Importer {
             $normC = $this->normalizeName($cRow['Nome']);
             $existingClubByName[$normC] = $cRow;
         }
+        try {
+            new ClubeHistorico($this->mysqlDb);
+            $stmtCHAll2 = $this->mysqlDb->prepare("
+                SELECT ch.nome AS hist_nome, c.ID, c.Nome, c.TresLetras, c.externalID, c.Estadio, c.Escudo, c.Uniforme1, c.Uniforme2, c.liga, c.status
+                FROM clube_historico ch
+                INNER JOIN clube c ON c.ID = ch.clube_id
+                WHERE c.Pais = ? AND c.Sexo = ?
+                ORDER BY ch.data_fim DESC, ch.id DESC
+            ");
+            $stmtCHAll2->execute([$idPais, $sexo]);
+            while ($chRow = $stmtCHAll2->fetch(PDO::FETCH_ASSOC)) {
+                $normHist = $this->normalizeName($chRow['hist_nome']);
+                if ($normHist !== '' && !isset($existingClubByName[$normHist])) {
+                    $existingClubByName[$normHist] = $chRow;
+                }
+            }
+        } catch (\Throwable $e) {}
 
         // 5. Jogadores existentes vinculados ao país ou clubes do país no gênero
         $existingJogByExtId = [];

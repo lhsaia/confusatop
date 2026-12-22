@@ -197,7 +197,7 @@ function updateTable(ajax_data, current_page, highlighted, direction){
 			
 			// geração da tabela
 			tbl += "<tr id='"+val['id']+"' data-sexo='"+val['sexo']+"' >";
-				tbl +=  "<td><span class='nomeEditavel' id='nom"+val['id']+"'><a class='linkNome' href='/ligas/teamstatus.php?team="+val['id']+"' >"+val['Nome']+"</a></span><span class=' "+genderClass+" genderSign'>"+genderCode+"</span></td>";
+				tbl +=  "<td><span class='nomeEditavel' id='nom"+val['id']+"'><a class='linkNome' href='/ligas/teamstatus.php?team="+val['id']+"' >"+val['Nome']+"</a></span><span class=' "+genderClass+" genderSign'>"+genderCode+"</span>" + (val['nomes_anteriores'] ? "<span class='ch-meustimes-ex'>ex: " + $('<div>').text(val['nomes_anteriores']).html() + "</span>" : "") + "</td>";
 				tbl += "<td><span class='siglaEditavel' id='sig"+val['id']+"'>"+(val['TresLetras'] ? val['TresLetras'] : '')+"</span></td>";
 				tbl += "<td><div class='imageUpload'><img class='thumb' src='/images/escudos/"+val['Escudo']+"' loading='lazy' decoding='async'/> <input type='file' hidden id='escudo"+val['id']+"' class='hiddenInput custom-file-upload' name='escudo' accept='.jpg,.png,.jpeg'/></div></td>";
 
@@ -274,6 +274,7 @@ function updateTable(ajax_data, current_page, highlighted, direction){
                         optionsString += "<a id='pro"+val['id']+"' title='Promover 1 jogador da base' class='clickable promover'><span class='material-symbols-outlined inlineButton'>pan_tool_alt</span></a>";
                         optionsString += "<a id='com"+val['id']+"' title='Completar elenco com a base' class='clickable completar-base'><span class='material-symbols-outlined inlineButton'>diversity_3</span></a>";
                         optionsString += "<a id='niv"+val['id']+"' title='Ajustar níveis do elenco' class='clickable ajustar-niveis'><span class='material-symbols-outlined inlineButton'>trending_up</span></a>";
+                        optionsString += "<a id='his"+val['id']+"' title='Histórico de Identidade / Rebrand' class='clickable historico-clube'><span class='material-symbols-outlined inlineButton'>history_edu</span></a>";
                     }
                     optionsString += "</td>";
                     tbl += optionsString;
@@ -342,6 +343,7 @@ $(document).on('click', '.editar', function(){
     tbl_row.find('.promover').hide();
     tbl_row.find('.completar-base').hide();
     tbl_row.find('.ajustar-niveis').hide();
+    tbl_row.find('.historico-clube').hide();
     tbl_row.find('.nomePais').hide();
     tbl_row.find('.hiddenInput').show();
     tbl_row.find('.fidelidadeFixo').hide();
@@ -397,6 +399,7 @@ $(document).on('click', '.cancelar', function(){
     tbl_row.find('.promover').show();
     tbl_row.find('.completar-base').show();
     tbl_row.find('.ajustar-niveis').show();
+    tbl_row.find('.historico-clube').show();
     tbl_row.find('.thumb').removeClass('editableThumb');
     tbl_row.find('.hiddenInput').hide();
     tbl_row.find('.comboTorcedores').hide();
@@ -1012,6 +1015,15 @@ $(document).on('click', '#btnConfirmarAjustarNiveis', function() {
     });
 });
 
+$(document).on('click', '.historico-clube', function() {
+    var id = $(this).closest('tr').attr('id');
+    if (id && typeof window.openClubeHistoricoModal === 'function') {
+        window.openClubeHistoricoModal(id, 'eras', function() {
+            load_data();
+        });
+    }
+});
+
 $(document).on('click', '.pagination_link', function(){
     var page = $(this).attr('id');
     updateTable(localData, page, activeSort, 1);
@@ -1257,6 +1269,7 @@ echo('</div>');
 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @keyframes fadeInModal { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
 </style><?php
+include_once($_SERVER['DOCUMENT_ROOT']."/elements/clube_historico_modal.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/elements/footer.php");
 
 ?>

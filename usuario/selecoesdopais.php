@@ -181,6 +181,7 @@ if($num>0){
                 if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                     if($_SESSION['admin_status'] == '1' || (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] === (int)$idDonoPais)){
                         $optionsString .= "<a id='edi".$ID."' title='Editar' class='clickable editar'><span class='material-symbols-outlined inlineButton'>edit</span></a>";
+                        $optionsString .= "<a id='his".$ID."' title='Histórico de Identidade / Rebrand' class='clickable historico-clube'><span class='material-symbols-outlined inlineButton'>history_edu</span></a>";
                         $optionsString .= "<a id='dow".$ID."' title='Baixar arquivo .ymt' class='clickable exportar'><span class='material-symbols-outlined inlineButton azul'>download</span></a>";
 
                         $optionsString .= "<a hidden id='sal".$ID."' title='Salvar' class='clickable salvar'><span class='material-symbols-outlined inlineButton positive'>check</span></a>";
@@ -235,6 +236,15 @@ $('.quadrado-uniforme').each(function(i, obj) {
 <script>
 
 $(document).ready(function() {
+
+  $(document).on('click', '.historico-clube', function() {
+    var idTime = $(this).closest('tr').attr('id');
+    if (idTime && typeof window.openClubeHistoricoModal === 'function') {
+      window.openClubeHistoricoModal(idTime, 'eras', function() {
+        location.reload();
+      });
+    }
+  });
 
   $('.exportar').click(function(){
 
@@ -515,6 +525,7 @@ $(document).ready(function() {
     tbl_row.find('.salvar').show();
     tbl_row.find('.cancelar').show();
     tbl_row.find('.editar').hide();
+    tbl_row.find('.historico-clube').hide();
     tbl_row.find('.exportar').hide();
     tbl_row.find('.deletar').hide();
     tbl_row.find('.nomePais').hide();
@@ -561,6 +572,7 @@ $(document).ready(function() {
     tbl_row.find('.salvar').hide();
     tbl_row.find('.cancelar').hide();
     tbl_row.find('.editar').show();
+    tbl_row.find('.historico-clube').show();
     tbl_row.find('.exportar').show();
     tbl_row.find('.deletar').show();
     tbl_row.find('.thumb').removeClass('editableThumb');
@@ -611,6 +623,7 @@ $('.salvar').click(function(){
     tbl_row.find('.salvar').hide();
     tbl_row.find('.cancelar').hide();
     tbl_row.find('.editar').show();
+    tbl_row.find('.historico-clube').show();
     tbl_row.find('.exportar').show();
     tbl_row.find('.deletar').show();
     tbl_row.find('.thumb').removeClass('editableThumb');
@@ -768,6 +781,7 @@ function hexToRgb(hex) {
     echo "Usuário, por favor refaça o login.";
 }
 
+include_once($_SERVER['DOCUMENT_ROOT']."/elements/clube_historico_modal.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/elements/footer.php");
 
 ?>

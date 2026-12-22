@@ -22,6 +22,7 @@ require_once($_SERVER['DOCUMENT_ROOT']."/objetos/paises.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/usuarios.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/jogador.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
+require_once($_SERVER['DOCUMENT_ROOT']."/objetos/clube_historico.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/tecnico.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/liga.php");
 require_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
@@ -34,6 +35,7 @@ $federacao2 = new Federacao($db);
 $pais = new Pais($db);
 $jogador = new Jogador($db);
 $time = new Time($db);
+$clubeHistorico = new ClubeHistorico($db);
 $tecnico = new Tecnico($db);
 $liga = new Liga($db);
 $estadio = new Estadio($db);
@@ -63,6 +65,7 @@ $lista_times = array();
 
 $id = $_GET['team'] ?? 0;
 $idTime = $id;
+$erasHistoricas = $clubeHistorico->listarPorClube($idTime);
 
 // query times
 $info = $time->readInfo($id);
@@ -233,6 +236,22 @@ $perc_estrangeiros = $total_rows > 0 ? number_format(($estrangeiros / $total_row
             <img id="bandeiraGrande" src="/images/escudos/<?php echo htmlspecialchars($escudo_time); ?>" style="height: 60px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
             <div>
                 <h2 class="propostas-title" style="margin: 0; text-align: left;"><?php echo htmlspecialchars($nome_time); ?></h2>
+                <?php if(!empty($erasHistoricas)):
+                    $ultimaEra = end($erasHistoricas);
+                    $qtdEras = count($erasHistoricas);
+                    $exTexto = 'ex-' . $ultimaEra['nome'];
+                    if (!empty($ultimaEra['periodo_formatado'])) {
+                        $exTexto .= ' (' . $ultimaEra['periodo_formatado'] . ')';
+                    }
+                    if ($qtdEras > 1) {
+                        $exTexto .= ' · +' . ($qtdEras - 1) . ($qtdEras - 1 === 1 ? ' era' : ' eras');
+                    }
+                ?>
+                    <a href="javascript:void(0)" class="ch-ex-badge" onclick="if(window.openClubeHistoricoModal) openClubeHistoricoModal(<?php echo (int)$idTime; ?>, 'eras', function(){ location.reload(); });" title="Ver linha do tempo de nomes e escudos anteriores">
+                        <span class="material-symbols-outlined" style="font-size: 15px;">history</span>
+                        <span><?php echo htmlspecialchars($exTexto); ?></span>
+                    </a>
+                <?php endif; ?>
                 <h3 style="margin: 4px 0 0 0; font-size: 1rem;">
                     <?php if(!$is_selecao): ?>
                         <a href="paisstatus.php?country=<?php echo $pais_id; ?>" style="color: #0284c7; text-decoration: none; font-weight: 600;"><?php echo htmlspecialchars($pais_time); ?></a>
@@ -282,6 +301,12 @@ $perc_estrangeiros = $total_rows > 0 ? number_format(($estrangeiros / $total_row
                 <span class="material-symbols-outlined" style="font-size: 1.1rem; color: #38bdf8;">history_toggle_off</span>
                 <span>Time Traveler</span>
             </a>
+            <?php if($donoLogado || (isset($_SESSION['admin_status']) && $_SESSION['admin_status'] == '1')): ?>
+                <a href="javascript:void(0)" class="btn-identidade-clube" onclick="if(window.openClubeHistoricoModal) openClubeHistoricoModal(<?php echo (int)$idTime; ?>, 'eras', function(){ location.reload(); });" title="Gerenciar histórico de nomes/escudos ou registrar rebrand">
+                    <span class="material-symbols-outlined" style="font-size: 1.1rem; color: #0284c7;">history_edu</span>
+                    <span>Identidade / Rebrand</span>
+                </a>
+            <?php endif; ?>
             <?php if(!empty($_SESSION['impersonated'])): ?>
                 <!-- Botão Apagar Clube (Admin) -->
                 <a href="javascript:void(0)" id="btn-apagar-clube-admin" class="btn-apagar-clube" title="Apagar clube permanentemente (Admin)">
@@ -3457,5 +3482,6 @@ $(document).on('click', '.btn-drawer-action.btn-desconvocar', function(e) {
 <?php endif; ?>
 
 <?php
+include_once($_SERVER['DOCUMENT_ROOT']."/elements/clube_historico_modal.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/elements/footer.php");
 ?>

@@ -10,6 +10,10 @@ require_once isset($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '
     ? $_SERVER['DOCUMENT_ROOT'] . '/lib/scraper.php' 
     : dirname(__DIR__, 2) . '/lib/scraper.php';
 
+require_once isset($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '' 
+    ? $_SERVER['DOCUMENT_ROOT'] . '/objetos/clube_historico.php' 
+    : dirname(__DIR__, 2) . '/objetos/clube_historico.php';
+
 $scraperInit = new PoltronaScraper();
 
 try {
@@ -84,6 +88,29 @@ try {
                         : '/images/escudos/' . $escFile;
                     if (!isset($portalLogosByName[$cNameKey])) {
                         $portalLogosByName[$cNameKey] = $logoUrl;
+                    }
+                }
+            }
+        }
+        new ClubeHistorico($conn);
+        $stmtHistLogos = $conn->query("
+            SELECT ch.nome, COALESCE(NULLIF(ch.escudo, ''), c.Escudo) as Escudo, c.status, p.bandeira
+            FROM clube_historico ch
+            INNER JOIN clube c ON c.ID = ch.clube_id
+            LEFT JOIN paises p ON c.Pais = p.id
+            ORDER BY ch.data_fim DESC, ch.id DESC
+        ");
+        if ($stmtHistLogos) {
+            while ($rh = $stmtHistLogos->fetch(PDO::FETCH_ASSOC)) {
+                $hNameKey = mb_strtolower(ClubeHistorico::decodeText($rh['nome'] ?? ''), 'UTF-8');
+                $escFile = trim((string)($rh['Escudo'] ?? ''));
+                if ($hNameKey !== '' && $escFile !== '' && stripos($escFile, 'padrao') === false) {
+                    $isSel = ((int)($rh['status'] ?? 0) > 0);
+                    $logoUrl = ($isSel && !empty($rh['bandeira']))
+                        ? '/images/bandeiras/' . $rh['bandeira']
+                        : '/images/escudos/' . $escFile;
+                    if (!isset($portalLogosByName[$hNameKey])) {
+                        $portalLogosByName[$hNameKey] = $logoUrl;
                     }
                 }
             }

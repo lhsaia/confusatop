@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/clube_historico.php';
 class Time{
 
     // conexão de banco de dados e nome da tabela
@@ -416,29 +417,50 @@ function readInfo($id){
         }
 
         function idPorNome($nomeTime){
-             $nomeTime = htmlspecialchars(strip_tags($nomeTime));
-             // Busca exata primeiro
-             $query = "SELECT ID, Nome FROM clube WHERE Nome = :nome LIMIT 0,1";
-             $stmt = $this->conn->prepare( $query );
-             $stmt->bindParam(":nome", $nomeTime);
+             $nomeDecoded = ClubeHistorico::decodeText(strip_tags((string)$nomeTime));
+             if ($nomeDecoded === '') {
+                 return 0;
+             }
+             $nomeHtml = htmlspecialchars($nomeDecoded, ENT_QUOTES, 'UTF-8', false);
+
+             // 1. Busca exata em clube.Nome
+             $query = "SELECT ID, Nome FROM clube WHERE Nome = :nome OR Nome = :nomeHtml LIMIT 0,1";
+             $stmt = $this->conn->prepare($query);
+             $stmt->bindParam(":nome", $nomeDecoded);
+             $stmt->bindParam(":nomeHtml", $nomeHtml);
              $stmt->execute();
              $row = $stmt->fetch(PDO::FETCH_ASSOC);
- 
              if($row){
-                 return $row['ID'];
+                 return (int)$row['ID'];
              }
- 
-             // Se nao achar, busca aproximada
-             $query = "SELECT ID, Nome FROM clube WHERE Nome LIKE :nome LIMIT 0,1";
-             $nomeLike = "%".$nomeTime."%";
+
+             // 2. Busca exata no histórico de nomes (aliases antigos)
+             $ch = new ClubeHistorico($this->conn);
+             $histId = $ch->buscarClubeIdPorNome($nomeDecoded, true);
+             if ($histId > 0) {
+                 return $histId;
+             }
+
+             // 3. Busca aproximada em clube.Nome
+             $query = "SELECT ID, Nome FROM clube WHERE Nome LIKE :nome OR Nome LIKE :nomeHtml LIMIT 0,1";
+             $nomeLike = "%" . $nomeDecoded . "%";
+             $nomeHtmlLike = "%" . $nomeHtml . "%";
              $stmt = $this->conn->prepare($query);
              $stmt->bindParam(":nome", $nomeLike);
+             $stmt->bindParam(":nomeHtml", $nomeHtmlLike);
              $stmt->execute();
-              $row = $stmt->fetch(PDO::FETCH_ASSOC);
-              if($row){
-                  return $row['ID'];
-              }
-              return 0;
+             $row = $stmt->fetch(PDO::FETCH_ASSOC);
+             if($row){
+                 return (int)$row['ID'];
+             }
+
+             // 4. Busca aproximada no histórico de nomes
+             $histIdLike = $ch->buscarClubeIdPorNome($nomeDecoded, false);
+             if ($histIdLike > 0) {
+                 return $histIdLike;
+             }
+
+             return 0;
         }
 
         function getElenco($idClube, $multiple = null){
@@ -1832,20 +1854,22 @@ function readInfo($id){
     //ler todos os jogadores para o quadro - versão para página com Ajax
     function readAllAjax($item_pesquisado, $dono = null){
 		$item_pesquisado = htmlspecialchars(strip_tags($item_pesquisado));
-		$dono = htmlspecialchars(strip_tags($dono));
+		$dono = $dono !== null ? htmlspecialchars(strip_tags((string)$dono)) : null;
+        new ClubeHistorico($this->conn);
 
         //ver se é por dono ou geral
         if($dono === null){
             $sub_query_inicio = "SELECT * FROM (";
-            $sub_query_fim = ") t1 WHERE (Nome LIKE ? OR TresLetras LIKE ?) LIMIT 150";
+            $sub_query_fim = ") t1 WHERE (Nome LIKE ? OR TresLetras LIKE ? OR EXISTS (SELECT 1 FROM clube_historico ch WHERE ch.clube_id = t1.id AND (ch.nome LIKE ? OR ch.sigla LIKE ?))) LIMIT 150";
         } else {
             $sub_query_inicio = "SELECT * FROM (";
-            $sub_query_fim = ") t1 WHERE idDonoPais = ? AND status = 0 AND (Nome LIKE ? OR TresLetras LIKE ?) ORDER BY Nome ASC LIMIT 150";
+            $sub_query_fim = ") t1 WHERE idDonoPais = ? AND status = 0 AND (Nome LIKE ? OR TresLetras LIKE ? OR EXISTS (SELECT 1 FROM clube_historico ch WHERE ch.clube_id = t1.id AND (ch.nome LIKE ? OR ch.sigla LIKE ?))) ORDER BY Nome ASC LIMIT 150";
 
         } 
 
     $query = $sub_query_inicio."SELECT
-                a.ID as id, a.Nome, a.TresLetras, a.Escudo, a.mascote, a.Uni1Cor1, a.Uni1Cor2, a.Uni1Cor3, a.Uni2Cor1, a.Uni2Cor2, a.Uni2Cor3, a.Uniforme1, a.Uniforme2, a.MaxTorcedores, a.Fidelidade, p.id as idPais, p.dono as idDonoPais, e.Nome as nomeEstadio, l.nome as nomeLiga, p.sigla as siglaPais, p.bandeira as bandeiraPais, a.liga, l.logo, e.Capacidade as capacidade, a.estadio as estadioId, a.Sexo as sexo, a.status
+                a.ID as id, a.Nome, a.TresLetras, a.Escudo, a.mascote, a.Uni1Cor1, a.Uni1Cor2, a.Uni1Cor3, a.Uni2Cor1, a.Uni2Cor2, a.Uni2Cor3, a.Uniforme1, a.Uniforme2, a.MaxTorcedores, a.Fidelidade, p.id as idPais, p.dono as idDonoPais, e.Nome as nomeEstadio, l.nome as nomeLiga, p.sigla as siglaPais, p.bandeira as bandeiraPais, a.liga, l.logo, e.Capacidade as capacidade, a.estadio as estadioId, a.Sexo as sexo, a.status,
+                (SELECT GROUP_CONCAT(ch2.nome ORDER BY ch2.data_fim DESC SEPARATOR ', ') FROM clube_historico ch2 WHERE ch2.clube_id = a.ID) as nomes_anteriores
                 FROM " . $this->table_name . " a
         LEFT JOIN paises p ON a.Pais = p.id
         LEFT JOIN estadio e ON a.Estadio = e.id
@@ -1859,10 +1883,14 @@ $item_pesquisado = "%" . $item_pesquisado . "%";
 if($dono === null){
 	$stmt->bindParam(1, $item_pesquisado);
 	$stmt->bindParam(2, $item_pesquisado);
+	$stmt->bindParam(3, $item_pesquisado);
+	$stmt->bindParam(4, $item_pesquisado);
 } else {
     $stmt->bindParam(1, $dono);
 	$stmt->bindParam(2, $item_pesquisado);
 	$stmt->bindParam(3, $item_pesquisado);
+	$stmt->bindParam(4, $item_pesquisado);
+	$stmt->bindParam(5, $item_pesquisado);
 } 
 
 $stmt->execute();
@@ -2372,6 +2400,10 @@ function readExtraInfo($id){
             // 4. Limpar registros de transferências e propostas de técnicos deste clube
             $stmtTt = $this->conn->prepare("DELETE FROM transferencias_tecnico WHERE clubeOrigem = ? OR clubeDestino = ?");
             $stmtTt->execute([$idClube, $idClube]);
+
+            // 4.1. Limpar histórico de identidades do clube
+            $ch = new ClubeHistorico($this->conn);
+            $ch->excluirPorClube($idClube);
 
             // 5. Excluir o registro do clube
             $stmtClube = $this->conn->prepare("DELETE FROM " . $this->table_name . " WHERE ID = ?");

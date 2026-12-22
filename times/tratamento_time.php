@@ -126,15 +126,17 @@ if(!function_exists('changeName')){
                 $conferencia_arquivo = (string)$xml->escudoBase64[0];
 
                 $clean_club_file = preg_replace('/[^A-Za-z0-9_-]/', '', str_replace([' ', "'", '"'], ['_', '', ''], $time->nome)) ?: 'clube_' . time();
+                $uniqImgSuffix = '-' . time() . '-' . mt_rand(100, 999);
 
                 if($formato_arquivo !== "null" && strlen($conferencia_arquivo) > 0){
-                    $output_file = $_SERVER['DOCUMENT_ROOT'] .$upload_dir .$_SESSION['user_id'] ."-" . $clean_club_file . "." . $formato_arquivo;
+                    $escudoFileName = $_SESSION['user_id'] ."-" . $clean_club_file . $uniqImgSuffix . "." . $formato_arquivo;
+                    $output_file = $_SERVER['DOCUMENT_ROOT'] .$upload_dir .$escudoFileName;
                     $preEscudo = (string)$xml->escudoBase64[0];
                     $preEscudoDecoded = base64_decode($preEscudo);
                     $escudo_file = fopen($output_file, "wb");
                     fwrite($escudo_file, $preEscudoDecoded);
                     fclose($escudo_file);
-                    $time->escudo = $_SESSION['user_id']. "-". $clean_club_file. "." . $formato_arquivo;
+                    $time->escudo = $escudoFileName;
                 } else {
                     $time->escudo = $time->escudoPadrao();
                 }
@@ -146,13 +148,14 @@ if(!function_exists('changeName')){
                 $upload_dir = "/images/uniformes/";
                 $formato_arquivo = (string)$xml->formatoUniforme1Base64[0];
                 if($formato_arquivo !== "null"){
-                    $output_file = $_SERVER['DOCUMENT_ROOT'] .$upload_dir .$_SESSION['user_id'] ."-" . $clean_club_file . "-1." . $formato_arquivo;
+                    $uni1FileName = $_SESSION['user_id'] ."-" . $clean_club_file . $uniqImgSuffix . "-1." . $formato_arquivo;
+                    $output_file = $_SERVER['DOCUMENT_ROOT'] .$upload_dir .$uni1FileName;
                     $preUniforme1 = (string)$xml->uniforme1Base64[0];
                     $preUniforme1Decoded = base64_decode($preUniforme1);
                     $uniforme1_file = fopen($output_file, "wb");
                     fwrite($uniforme1_file, $preUniforme1Decoded);
                     fclose($uniforme1_file);
-                    $time->uniforme1 = $_SESSION['user_id']. "-". $clean_club_file. "-1." . $formato_arquivo;
+                    $time->uniforme1 = $uni1FileName;
                 } else {
                     $time->uniforme1 = $time->uniforme1Padrao();
                 }
@@ -164,14 +167,14 @@ if(!function_exists('changeName')){
                 $upload_dir = "/images/uniformes/";
                 $formato_arquivo = (string)$xml->formatoUniforme2Base64[0];
                 if($formato_arquivo !== "null"){
-                
-                $output_file = $_SERVER['DOCUMENT_ROOT'] .$upload_dir .$_SESSION['user_id'] ."-" . $clean_club_file . "-2." . $formato_arquivo;
-                $preUniforme2 = (string)$xml->uniforme2Base64[0];
-                $preUniforme2Decoded = base64_decode($preUniforme2);
-                $uniforme2_file = fopen($output_file, "wb");
-                fwrite($uniforme2_file, $preUniforme2Decoded);
-                fclose($uniforme2_file);
-                $time->uniforme2 = $_SESSION['user_id']. "-". $clean_club_file. "-2." . $formato_arquivo;
+                    $uni2FileName = $_SESSION['user_id'] ."-" . $clean_club_file . $uniqImgSuffix . "-2." . $formato_arquivo;
+                    $output_file = $_SERVER['DOCUMENT_ROOT'] .$upload_dir .$uni2FileName;
+                    $preUniforme2 = (string)$xml->uniforme2Base64[0];
+                    $preUniforme2Decoded = base64_decode($preUniforme2);
+                    $uniforme2_file = fopen($output_file, "wb");
+                    fwrite($uniforme2_file, $preUniforme2Decoded);
+                    fclose($uniforme2_file);
+                    $time->uniforme2 = $uni2FileName;
                 } else {
                     $time->uniforme2 = $time->uniforme2Padrao();
                 }
@@ -234,11 +237,25 @@ if(!function_exists('changeName')){
                          $stmt_check_time = $db->prepare("SELECT id FROM clube WHERE (Nome = ? OR Nome = ?) AND liga = ? AND Sexo = ? LIMIT 1");
                          $stmt_check_time->execute([$time_nome_decoded, $time_nome_html, $target_liga_id, $time->sexo]);
                          $existing_time_id = $stmt_check_time->fetchColumn();
+                         if (!$existing_time_id) {
+                             require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/clube_historico.php';
+                             new ClubeHistorico($db);
+                             $stmt_check_hist = $db->prepare("SELECT c.ID FROM clube c INNER JOIN clube_historico ch ON ch.clube_id = c.ID WHERE (ch.nome = ? OR ch.nome = ?) AND c.liga = ? AND c.Sexo = ? ORDER BY ch.data_fim DESC LIMIT 1");
+                             $stmt_check_hist->execute([$time_nome_decoded, $time_nome_html, $target_liga_id, $time->sexo]);
+                             $existing_time_id = $stmt_check_hist->fetchColumn();
+                         }
                      } else {
                          // Para usuário comum: só sobrescreve se o time pertencer à MESMA LIGA e for de um país/liga pertencente ao próprio usuário e mesmo sexo
                          $stmt_check_time = $db->prepare("SELECT c.id FROM clube c INNER JOIN liga l ON c.liga = l.id INNER JOIN paises p ON l.pais = p.id WHERE (c.Nome = ? OR c.Nome = ?) AND c.liga = ? AND c.Sexo = ? AND p.dono = ? LIMIT 1");
                          $stmt_check_time->execute([$time_nome_decoded, $time_nome_html, $target_liga_id, $time->sexo, $current_user_id]);
                          $existing_time_id = $stmt_check_time->fetchColumn();
+                         if (!$existing_time_id) {
+                             require_once $_SERVER['DOCUMENT_ROOT'] . '/objetos/clube_historico.php';
+                             new ClubeHistorico($db);
+                             $stmt_check_hist = $db->prepare("SELECT c.ID FROM clube c INNER JOIN clube_historico ch ON ch.clube_id = c.ID INNER JOIN liga l ON c.liga = l.id INNER JOIN paises p ON l.pais = p.id WHERE (ch.nome = ? OR ch.nome = ?) AND c.liga = ? AND c.Sexo = ? AND p.dono = ? ORDER BY ch.data_fim DESC LIMIT 1");
+                             $stmt_check_hist->execute([$time_nome_decoded, $time_nome_html, $target_liga_id, $time->sexo, $current_user_id]);
+                             $existing_time_id = $stmt_check_hist->fetchColumn();
+                         }
                      }
                  }
 

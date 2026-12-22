@@ -12,6 +12,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/objetos/paises.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/usuarios.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/jogador.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
+include_once($_SERVER['DOCUMENT_ROOT']."/objetos/clube_historico.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/tecnico.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/liga.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
@@ -23,10 +24,12 @@ $db = $database->getConnection();
 $pais = new Pais($db);
 $jogador = new Jogador($db);
 $time = new Time($db);
+$clubeHistorico = new ClubeHistorico($db);
 $tecnico = new Tecnico($db);
 
 $id = $_GET['team'] ?? 0;
 $idTime = $id;
+$erasHistoricas = $clubeHistorico->listarPorClube($idTime);
 
 // Query times
 $info = $time->readInfo($id);
@@ -78,6 +81,7 @@ if(isset($_SESSION['user_id']) && $donoPais == $_SESSION["user_id"]){
 } else {
     $donoLogado = false;
 }
+$podeEditarHistorico = ($donoLogado || (isset($_SESSION['admin_status']) && (string)$_SESSION['admin_status'] === '1'));
 
 $editable = $donoLogado ? "true" : "false";
 
@@ -397,6 +401,82 @@ $proxima_partida = $jogoObj->buscarProximoJogoTime($idTime);
             </div>
         </div>
     </section>
+
+    <?php if(!empty($erasHistoricas) || $podeEditarHistorico): ?>
+    <!-- Sessão Histórico de Identidade -->
+    <section class="magazine-history-section">
+        <div class="ch-magazine-header-actions">
+            <div class="section-title-editorial" style="flex:1; margin:0;">
+                <h2>HISTÓRICO DE IDENTIDADE</h2>
+                <div class="line-deco"></div>
+            </div>
+            <?php if($podeEditarHistorico): ?>
+                <div class="ch-magazine-btn-group">
+                    <button type="button" class="ch-btn-secondary" onclick="if(window.openClubeHistoricoModal) openClubeHistoricoModal(<?php echo (int)$idTime; ?>, 'add_era', function(){ location.reload(); });">
+                        <span class="material-symbols-outlined" style="font-size:17px;">add</span>
+                        <span>Adicionar Era Antiga</span>
+                    </button>
+                    <button type="button" class="ch-btn-primary" onclick="if(window.openClubeHistoricoModal) openClubeHistoricoModal(<?php echo (int)$idTime; ?>, 'rebrand', function(){ location.reload(); });">
+                        <span class="material-symbols-outlined" style="font-size:17px;">published_with_changes</span>
+                        <span>Registrar Rebrand</span>
+                    </button>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <?php if(!empty($erasHistoricas)): ?>
+            <div class="ch-timeline-grid">
+                <?php foreach($erasHistoricas as $era):
+                    $eraEscudo = !empty($era['escudo']) ? $era['escudo'] : ($escudo_time ?: '0.png');
+                ?>
+                    <div class="ch-timeline-card">
+                        <span class="ch-timeline-period"><?php echo htmlspecialchars($era['periodo_formatado'] ?: 'Anterior'); ?></span>
+                        <img src="/images/escudos/<?php echo htmlspecialchars($eraEscudo); ?>" alt="<?php echo htmlspecialchars($era['nome']); ?>" class="ch-timeline-crest">
+                        <div class="ch-timeline-name"><?php echo htmlspecialchars($era['nome']); ?></div>
+                        <?php if(!empty($era['sigla'])): ?>
+                            <div class="ch-timeline-sigla"><?php echo htmlspecialchars($era['sigla']); ?></div>
+                        <?php endif; ?>
+                        <?php if(!empty($era['uniforme1']) || !empty($era['uniforme2'])): ?>
+                            <div class="ch-timeline-kits">
+                                <?php if(!empty($era['uniforme1'])): ?>
+                                    <img src="/images/uniformes/<?php echo htmlspecialchars($era['uniforme1']); ?>" title="Uniforme 1" alt="Uniforme 1">
+                                <?php endif; ?>
+                                <?php if(!empty($era['uniforme2'])): ?>
+                                    <img src="/images/uniformes/<?php echo htmlspecialchars($era['uniforme2']); ?>" title="Uniforme 2" alt="Uniforme 2">
+                                <?php endif; ?>
+                            </div>
+                        <?php endif; ?>
+                        <?php if(!empty($era['observacao'])): ?>
+                            <p class="ch-timeline-obs"><?php echo htmlspecialchars($era['observacao']); ?></p>
+                        <?php endif; ?>
+                    </div>
+                <?php endforeach; ?>
+                <div class="ch-timeline-card is-current">
+                    <span class="ch-timeline-period">Atual</span>
+                    <img src="/images/escudos/<?php echo htmlspecialchars($escudo_time ?: '0.png'); ?>" alt="<?php echo htmlspecialchars($nome_time); ?>" class="ch-timeline-crest">
+                    <div class="ch-timeline-name"><?php echo htmlspecialchars($nome_time); ?></div>
+                    <?php if(!empty($sigla_time)): ?>
+                        <div class="ch-timeline-sigla"><?php echo htmlspecialchars($sigla_time); ?></div>
+                    <?php endif; ?>
+                    <?php if(!empty($uniforme1_time) || !empty($uniforme2_time)): ?>
+                        <div class="ch-timeline-kits">
+                            <?php if(!empty($uniforme1_time)): ?>
+                                <img src="/images/uniformes/<?php echo htmlspecialchars($uniforme1_time); ?>" title="Uniforme 1 Atual" alt="Uniforme 1">
+                            <?php endif; ?>
+                            <?php if(!empty($uniforme2_time)): ?>
+                                <img src="/images/uniformes/<?php echo htmlspecialchars($uniforme2_time); ?>" title="Uniforme 2 Atual" alt="Uniforme 2">
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php else: ?>
+            <div class="ch-empty-state">
+                Este clube ainda não possui eras anteriores registradas. Clique em <strong>Adicionar Era Antiga</strong> para cadastrar nomes/escudos do passado ou <strong>Registrar Rebrand</strong> para atualizar preservando o histórico.
+            </div>
+        <?php endif; ?>
+    </section>
+    <?php endif; ?>
 
     <!-- Sessão Partidas Recentes & Próximo Confronto -->
     <section class="magazine-recent-matches-section">
@@ -734,7 +814,10 @@ $(document).ready(function(){
             }
         });
 
-		$("span, h2, h3, #aboutTeam").on('DOMSubtreeModified', function () {
+		$("span, h2, h3, #aboutTeam").not("#modalClubeHistorico, #modalClubeHistorico *").on('DOMSubtreeModified', function () {
+			if ($(this).closest('#modalClubeHistorico').length > 0) {
+				return;
+			}
 			if(!perguntarSaida){
 				window.addEventListener("beforeunload", function (e) {
                     var confirmationMessage = "\o/";
@@ -951,5 +1034,6 @@ $(document).ready(function(){
 </script>
 
 <?php
+include_once($_SERVER['DOCUMENT_ROOT']."/elements/clube_historico_modal.php");
 include_once($_SERVER['DOCUMENT_ROOT']."/elements/footer.php");
 ?>

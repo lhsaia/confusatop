@@ -6,6 +6,10 @@ require_once isset($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '
     ? $_SERVER['DOCUMENT_ROOT'] . '/config/database.php' 
     : dirname(__DIR__, 2) . '/config/database.php';
 
+require_once isset($_SERVER['DOCUMENT_ROOT']) && $_SERVER['DOCUMENT_ROOT'] !== '' 
+    ? $_SERVER['DOCUMENT_ROOT'] . '/objetos/clube_historico.php' 
+    : dirname(__DIR__, 2) . '/objetos/clube_historico.php';
+
 try {
     $db = new Database();
     $conn = $db->getConnection();
@@ -170,19 +174,41 @@ try {
         $posKeys = array_keys($posTeamIds);
         $placeholders = implode(',', array_fill(0, count($posKeys), '?'));
         try {
+            $clubeHist = new ClubeHistorico($conn);
+            $histMap = $clubeHist->carregarMapaPorClubes($posKeys);
+            $compRefDate = '';
+            if (!empty($optRow['data_inicial'])) {
+                $compRefDate = substr((string)$optRow['data_inicial'], 0, 10);
+            } else {
+                foreach ($matches as $mItem) {
+                    $mD = trim((string)($mItem['data'] ?? ''));
+                    if ($mD !== '' && substr($mD, 0, 4) !== '0000') {
+                        $mD = substr($mD, 0, 10);
+                        if ($compRefDate === '' || $mD < $compRefDate) {
+                            $compRefDate = $mD;
+                        }
+                    }
+                }
+            }
+            if ($compRefDate === '') {
+                $compRefDate = !empty($compInfo['ano']) ? ((int)$compInfo['ano'] . '-06-01') : date('Y-m-d');
+            }
+
             $stmtTeams = $conn->prepare("SELECT ID as id, Nome as nome, TresLetras as sigla, Escudo as escudo FROM clube WHERE ID IN ($placeholders)");
             $stmtTeams->execute($posKeys);
             while ($t = $stmtTeams->fetch(PDO::FETCH_ASSOC)) {
                 $tId = (int)$t['id'];
+                $resolved = ClubeHistorico::resolverNoMapa($histMap, $tId, $compRefDate, $t['nome'], $t['escudo'] ?? '0.png', $t['sigla'] ?? '');
+                $escRaw = $resolved['escudo'];
                 $logoUrl = '';
-                if (!empty($t['escudo']) && $t['escudo'] !== '0.png' && $t['escudo'] !== 'Imagens/EscudoPadrao.png') {
-                    $escClean = str_replace(['../../images/escudos/', '../images/escudos/'], '', $t['escudo']);
+                if (!empty($escRaw) && $escRaw !== '0.png' && $escRaw !== 'Imagens/EscudoPadrao.png') {
+                    $escClean = str_replace(['../../images/escudos/', '../images/escudos/'], '', $escRaw);
                     $logoUrl = (strpos($escClean, 'http') === 0) ? $escClean : '/images/escudos/' . basename($escClean);
                 }
                 $teamLogos[$tId] = $logoUrl;
-                $teamNames[$tId] = $t['nome'];
+                $teamNames[$tId] = $resolved['nome'];
                 $negId = -1 * abs($tId);
-                $teamNames[$negId] = $t['nome'];
+                $teamNames[$negId] = $resolved['nome'];
                 $teamLogos[$negId] = $logoUrl;
             }
         } catch (\Throwable $e) {}

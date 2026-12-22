@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/clube_historico.php';
 class Jogo{
 
     // conexão de banco de dados e nome da tabela
@@ -499,6 +500,7 @@ class Jogo{
 
         $item_pesquisado = htmlspecialchars(strip_tags($item_pesquisado));
         $item_pesquisado = '%'.$item_pesquisado.'%';
+        new ClubeHistorico($this->conn);
 
         $query = "SELECT
                 COALESCE(cA.Nome, j.timeA_nome) as nomeA, 
@@ -545,6 +547,8 @@ class Jogo{
                 OR j.timeA_gols LIKE ?
                 OR j.timeB_gols LIKE ?
                 OR COALESCE(cB.Nome, j.timeB_nome) LIKE ?
+                OR EXISTS (SELECT 1 FROM clube_historico chA WHERE chA.clube_id = j.timeA_id AND chA.nome LIKE ?)
+                OR EXISTS (SELECT 1 FROM clube_historico chB WHERE chB.clube_id = j.timeB_id AND chB.nome LIKE ?)
                 OR j.data LIKE ?
                 OR COALESCE(cl.nome, li.nome, cc.nome) LIKE ?
                 OR j.id LIKE ?
@@ -559,10 +563,67 @@ class Jogo{
         $stmt->bindParam(5,$item_pesquisado);
         $stmt->bindParam(6,$item_pesquisado);
         $stmt->bindParam(7,$item_pesquisado);
+        $stmt->bindParam(8,$item_pesquisado);
+        $stmt->bindParam(9,$item_pesquisado);
         
         $stmt->execute();
 
         return $stmt;
+    }
+
+    public function aplicarHistoricoEmJogos(array $rows) {
+        if (empty($rows)) {
+            return $rows;
+        }
+        $ids = [];
+        foreach ($rows as $r) {
+            $idA = (int)($r['timeA_id'] ?? ($r['idA'] ?? 0));
+            $idB = (int)($r['timeB_id'] ?? ($r['idB'] ?? 0));
+            if ($idA > 0) $ids[$idA] = $idA;
+            if ($idB > 0) $ids[$idB] = $idB;
+        }
+        if (empty($ids)) {
+            return $rows;
+        }
+        $ch = new ClubeHistorico($this->conn);
+        $mapa = $ch->carregarMapaPorClubes(array_values($ids));
+        if (empty($mapa)) {
+            return $rows;
+        }
+        foreach ($rows as &$r) {
+            $dataRef = $r['data_jogo'] ?? ($r['data'] ?? '');
+            if (empty($dataRef)) {
+                continue;
+            }
+            $idA = (int)($r['timeA_id'] ?? ($r['idA'] ?? 0));
+            if ($idA > 0) {
+                if (array_key_exists('timeA_nome', $r)) {
+                    $resA = ClubeHistorico::resolverNoMapa($mapa, $idA, $dataRef, $r['timeA_nome'] ?? '', $r['timeA_escudo'] ?? ($r['timeA_bandeira'] ?? '0.png'));
+                    $r['timeA_nome'] = $resA['nome'];
+                    if (array_key_exists('timeA_escudo', $r)) $r['timeA_escudo'] = $resA['escudo'];
+                    if (array_key_exists('timeA_bandeira', $r)) $r['timeA_bandeira'] = $resA['escudo'];
+                } elseif (array_key_exists('nomeA', $r)) {
+                    $resA = ClubeHistorico::resolverNoMapa($mapa, $idA, $dataRef, $r['nomeA'] ?? '', $r['escudoA'] ?? '0.png');
+                    $r['nomeA'] = $resA['nome'];
+                    if (array_key_exists('escudoA', $r)) $r['escudoA'] = $resA['escudo'];
+                }
+            }
+            $idB = (int)($r['timeB_id'] ?? ($r['idB'] ?? 0));
+            if ($idB > 0) {
+                if (array_key_exists('timeB_nome', $r)) {
+                    $resB = ClubeHistorico::resolverNoMapa($mapa, $idB, $dataRef, $r['timeB_nome'] ?? '', $r['timeB_escudo'] ?? ($r['timeB_bandeira'] ?? '0.png'));
+                    $r['timeB_nome'] = $resB['nome'];
+                    if (array_key_exists('timeB_escudo', $r)) $r['timeB_escudo'] = $resB['escudo'];
+                    if (array_key_exists('timeB_bandeira', $r)) $r['timeB_bandeira'] = $resB['escudo'];
+                } elseif (array_key_exists('nomeB', $r)) {
+                    $resB = ClubeHistorico::resolverNoMapa($mapa, $idB, $dataRef, $r['nomeB'] ?? '', $r['escudoB'] ?? '0.png');
+                    $r['nomeB'] = $resB['nome'];
+                    if (array_key_exists('escudoB', $r)) $r['escudoB'] = $resB['escudo'];
+                }
+            }
+        }
+        unset($r);
+        return $rows;
     }
 
     public function recuperarInfoGeral(){
@@ -615,6 +676,10 @@ class Jogo{
       $stmt->bindParam(":id", $match_id);
       $stmt->execute();
       $results = $stmt->fetch(PDO::FETCH_ASSOC);
+      if ($results && !empty($results['data'])) {
+          $resolved = $this->aplicarHistoricoEmJogos([$results]);
+          $results = $resolved[0];
+      }
       return $results;
     }
 
@@ -935,7 +1000,7 @@ public function getMatchId(){
             $stmt->bindParam(':id2', $id_time, PDO::PARAM_INT);
             $stmt->bindParam(':limite', $limite, PDO::PARAM_INT);
             $stmt->execute();
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            return $this->aplicarHistoricoEmJogos($stmt->fetchAll(PDO::FETCH_ASSOC));
         } catch (PDOException $e) {
             if (strpos($e->getMessage(), 'tipo_times') !== false) {
                 $queryFallback = str_replace("AND (j.tipo_times = 0 OR j.tipo_times IS NULL)", "", $query);
@@ -944,7 +1009,7 @@ public function getMatchId(){
                 $stmt->bindParam(':id2', $id_time, PDO::PARAM_INT);
                 $stmt->bindParam(':limite', $limite, PDO::PARAM_INT);
                 $stmt->execute();
-                return $stmt->fetchAll(PDO::FETCH_ASSOC);
+                return $this->aplicarHistoricoEmJogos($stmt->fetchAll(PDO::FETCH_ASSOC));
             }
             throw $e;
         }

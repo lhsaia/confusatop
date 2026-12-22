@@ -1,0 +1,630 @@
+/* ==========================================================================
+   Histórico de Identidade & Rebrand (CONFUSA.top 2.0)
+   ========================================================================== */
+
+.ch-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 13, 22, 0.65);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 10050;
+    justify-content: center;
+    align-items: center;
+    padding: 1rem;
+}
+
+.ch-dialog {
+    background: rgba(255, 255, 255, 0.98);
+    border-radius: 18px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 24px 48px rgba(15, 23, 42, 0.25);
+    width: 100%;
+    max-width: 760px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    color: #0f172a;
+    font-family: 'Montserrat', sans-serif;
+}
+
+.ch-header {
+    padding: 18px 22px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    background: #f8fafc;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.ch-header-club {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.ch-header-crest {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    padding: 3px;
+    flex-shrink: 0;
+}
+
+.ch-header-title {
+    margin: 0;
+    font-family: 'Outfit', sans-serif;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.25;
+}
+
+.ch-header-subtitle {
+    margin: 2px 0 0 0;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.ch-close-btn {
+    width: 32px !important;
+    height: 32px;
+    max-width: fit-content;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    background: #ffffff;
+    border-radius: 8px;
+    color: #475569;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.ch-close-btn:hover {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.ch-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 12px 22px 0 22px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+    background: #f8fafc;
+    flex-wrap: wrap;
+}
+
+.ch-tab-btn {
+    width: auto !important;
+    max-width: fit-content;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 14px;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    background: transparent;
+    color: #64748b;
+    font-family: 'Outfit', sans-serif;
+    font-weight: 600;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ch-tab-btn:hover {
+    color: #0f172a;
+    background: rgba(255, 255, 255, 0.65);
+}
+
+.ch-tab-btn.active {
+    background: #ffffff;
+    color: #0284c7;
+    border-color: rgba(0, 0, 0, 0.08);
+    margin-bottom: -1px;
+    padding-bottom: 10px;
+}
+
+.ch-body {
+    padding: 20px 22px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    flex: 1;
+}
+
+.ch-alert {
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    margin-bottom: 14px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+}
+
+.ch-alert-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+}
+
+.ch-alert-success {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #047857;
+}
+
+.ch-info-note {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    color: #0369a1;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 0.83rem;
+    line-height: 1.45;
+    margin-bottom: 16px;
+}
+
+.ch-toolbar-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.ch-btn-primary,
+.ch-btn-secondary,
+.ch-btn-danger-sm,
+.ch-btn-icon-sm {
+    width: auto !important;
+    max-width: fit-content;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: 'Outfit', sans-serif;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.ch-btn-primary {
+    background: #0284c7;
+    color: #ffffff;
+    border: none;
+    border-radius: 9px;
+    padding: 8px 15px;
+    font-size: 0.86rem;
+}
+
+.ch-btn-primary:hover {
+    background: #0369a1;
+}
+
+.ch-btn-secondary {
+    background: #ffffff;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    padding: 8px 14px;
+    font-size: 0.85rem;
+}
+
+.ch-btn-secondary:hover {
+    background: #f1f5f9;
+}
+
+.ch-btn-icon-sm {
+    width: 30px !important;
+    height: 30px;
+    padding: 0;
+    border-radius: 7px;
+    background: #f8fafc;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    color: #334155;
+}
+
+.ch-btn-icon-sm:hover {
+    background: #e0f2fe;
+    color: #0284c7;
+    border-color: rgba(2, 132, 199, 0.3);
+}
+
+.ch-btn-danger-sm {
+    width: 30px !important;
+    height: 30px;
+    padding: 0;
+    border-radius: 7px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+}
+
+.ch-btn-danger-sm:hover {
+    background: #fee2e2;
+}
+
+.ch-eras-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.ch-era-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 12px;
+}
+
+.ch-era-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+}
+
+.ch-era-crest {
+    width: 46px;
+    height: 46px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    padding: 3px;
+    flex-shrink: 0;
+}
+
+.ch-era-kits {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.ch-era-kit {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+}
+
+.ch-era-info {
+    min-width: 0;
+}
+
+.ch-era-name-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ch-era-name {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 700;
+    font-size: 0.98rem;
+    color: #0f172a;
+}
+
+.ch-era-sigla {
+    font-size: 0.72rem;
+    font-weight: 700;
+    background: #e2e8f0;
+    color: #334155;
+    padding: 2px 7px;
+    border-radius: 999px;
+}
+
+.ch-era-period {
+    display: inline-block;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #0284c7;
+    background: rgba(56, 189, 248, 0.14);
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.ch-era-obs {
+    margin: 4px 0 0 0;
+    font-size: 0.8rem;
+    color: #64748b;
+}
+
+.ch-era-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+.ch-empty-state {
+    text-align: center;
+    padding: 24px 16px;
+    border: 1px dashed #cbd5e1;
+    border-radius: 12px;
+    color: #64748b;
+    font-size: 0.88rem;
+}
+
+.ch-form-card {
+    background: #f8fafc;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.ch-form-title {
+    margin: 0 0 12px 0;
+    font-family: 'Outfit', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+.ch-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.ch-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.ch-field-full {
+    grid-column: 1 / -1;
+}
+
+.ch-field label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+.ch-field input[type="text"],
+.ch-field input[type="file"] {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 0.86rem;
+    background: #ffffff;
+    color: #0f172a;
+}
+
+.ch-field small {
+    font-size: 0.73rem;
+    color: #64748b;
+}
+
+.ch-check-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-top: 4px;
+}
+
+.ch-check-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    color: #334155;
+    cursor: pointer;
+}
+
+.ch-form-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+}
+
+/* Badge discreto em teamstatus.php e meustimes.php */
+.ch-ex-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14);
+    border: 1px solid rgba(2, 132, 199, 0.25);
+    color: #0369a1;
+    font-size: 0.78rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    width: auto !important;
+    max-width: fit-content;
+    transition: background 0.15s ease;
+}
+
+.ch-ex-badge:hover {
+    background: rgba(56, 189, 248, 0.24);
+}
+
+.ch-meustimes-ex {
+    display: block;
+    font-size: 0.74rem;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+/* Botão no cabeçalho de teamstatus.php */
+.btn-identidade-clube {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid rgba(0, 0, 0, 0.14);
+    border-radius: 8px;
+    font-weight: 600;
+    text-decoration: none;
+    font-size: 0.9rem;
+    cursor: pointer;
+    width: auto !important;
+    max-width: fit-content;
+    flex-shrink: 0;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.btn-identidade-clube:hover {
+    background: #f0f9ff;
+    border-color: rgba(2, 132, 199, 0.4);
+    color: #0284c7;
+}
+
+/* Linha do tempo em team_presentation_magazine.php */
+.magazine-history-section {
+    margin: 28px 0;
+}
+
+.ch-magazine-header-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+
+.ch-magazine-btn-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ch-timeline-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+}
+
+.ch-timeline-card {
+    background: rgba(255, 255, 255, 0.88);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 14px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 8px;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ch-timeline-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 24px rgba(56, 189, 248, 0.16);
+}
+
+.ch-timeline-card.is-current {
+    border-color: rgba(2, 132, 199, 0.4);
+    background: linear-gradient(180deg, rgba(240, 249, 255, 0.92), rgba(255, 255, 255, 0.95));
+}
+
+.ch-timeline-period {
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #e2e8f0;
+    color: #334155;
+}
+
+.ch-timeline-card.is-current .ch-timeline-period {
+    background: #0284c7;
+    color: #ffffff;
+}
+
+.ch-timeline-crest {
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+}
+
+.ch-timeline-name {
+    font-family: 'Outfit', sans-serif;
+    font-weight: 700;
+    font-size: 1rem;
+    color: #0f172a;
+}
+
+.ch-timeline-sigla {
+    font-size: 0.75rem;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.ch-timeline-kits {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+}
+
+.ch-timeline-kits img {
+    height: 36px;
+    width: auto;
+    object-fit: contain;
+}
+
+.ch-timeline-obs {
+    font-size: 0.76rem;
+    color: #64748b;
+    margin: 0;
+}
+
+@media (max-width: 768px) {
+    .ch-form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .ch-era-item {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .ch-era-actions {
+        align-self: flex-end;
+    }
+
+    .ch-btn-primary,
+    .ch-btn-secondary,
+    .ch-tab-btn,
+    .btn-identidade-clube {
+        width: auto !important;
+        max-width: fit-content;
+    }
+}

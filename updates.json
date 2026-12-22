@@ -14,6 +14,11 @@
       "items": [
         {
           "badge": "new",
+          "title": "Histórico de Identidade e Rebrand de Clubes",
+          "desc": "Agora é possível registrar eras anteriores (retroativas) e rebrands de clubes e seleções com nomes, siglas, escudos, uniformes e mascotes antigos sem dividir as estatísticas. O nome e o escudo da época são resolvidos automaticamente por data nos jogos, classificações, revista de apresentação e Poltrona Score, além do reconhecimento de nomes antigos nas importações."
+        },
+        {
+          "badge": "new",
           "title": "Acesso às Temporadas Simuladas pela Página da Liga",
           "desc": "Agora as ligas exibem uma seção dedicada de Temporadas Simuladas com status, progresso de jogos e atalhos para o Painel, Tabela & Jogos, Estatísticas e Poltrona Score (com abertura direta por competição). Novas temporadas criadas a partir da liga são vinculadas automaticamente, e donos ou administradores podem vincular ou desvincular edições existentes tanto pela página da liga quanto pelo painel da competição, além do contador de temporadas na listagem de ligas do país."
         },

@@ -21,6 +21,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 	include_once($_SERVER['DOCUMENT_ROOT']."/config/sqliteDatabase.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/usuarios.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
+	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/clube_historico.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/arbitros.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/estadio.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/paises.php");
@@ -140,11 +141,34 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 	try {
 		$stmtMaria = $db->query("SELECT id, nome FROM clube");
 		if($stmtMaria){
+			$compPortalIds = [];
+			if (!empty($timesInscritos)) {
+				foreach ($timesInscritos as $tIns) {
+					$tPortalId = (int)($tIns['id'] ?? 0);
+					if ($tPortalId > 0) {
+						$compPortalIds[$tPortalId] = $tPortalId;
+					}
+				}
+			}
+			$histMapLista = [];
+			$compRefDate = '';
+			if (!empty($compPortalIds)) {
+				$clubeHistLista = new ClubeHistorico($db);
+				$compRefDate = !empty($options['data_inicial']) ? substr((string)$options['data_inicial'], 0, 10) : (!empty($compInfo['ano']) ? ((int)$compInfo['ano'] . '-06-01') : date('Y-m-d'));
+				$histMapLista = $clubeHistLista->carregarMapaPorClubes(array_values($compPortalIds));
+			}
 			while ($rowM = $stmtMaria->fetch(PDO::FETCH_ASSOC)){
 				$mId = (int)($rowM['id'] ?? 0);
 				$mNome = trim(html_entity_decode(html_entity_decode(stripslashes($rowM['nome'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
-				if($mId > 0 && !isset($todosClubesMap[$mId]) && $mNome !== ''){
-					$todosClubesMap[$mId] = $mNome;
+				if($mId > 0 && $mNome !== ''){
+					if (!empty($histMapLista[$mId])) {
+						$resHist = ClubeHistorico::resolverNoMapa($histMapLista, $mId, $compRefDate, $mNome);
+						if (!isset($todosClubesMap[$mId]) || !empty($resHist['is_historico'])) {
+							$todosClubesMap[$mId] = $resHist['nome'];
+						}
+					} elseif (!isset($todosClubesMap[$mId])) {
+						$todosClubesMap[$mId] = $mNome;
+					}
 				}
 			}
 		}
