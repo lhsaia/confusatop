@@ -256,7 +256,7 @@ class TrioArbitragem{
 
     function randomTrio($nacionalidade, $origemNomeArbitro, $origemSobrenomeArbitro, $ocorrenciaNomeDuploArbitro, $indiceMiscigenacaoArbitro, $origemNomeAux1, $origemSobrenomeAux1, $ocorrenciaNomeDuploAux1, $indiceMiscigenacaoAux1, $origemNomeAux2, $origemSobrenomeAux2, $ocorrenciaNomeDuploAux2, $indiceMiscigenacaoAux2, $sexo){
 
-		$idade = $this->sorteia(20,40,25);
+		$idade = $this->sorteia(26,48,36);
 		$this->nascimento = $this->aniversario_reverso($idade);
 		
         $this->estilo = $this->sorteia(1,5);
