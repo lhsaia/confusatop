@@ -267,6 +267,18 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/elements/header.php';
             <span style="display: inline-block; margin-top: 16px; color: #38bdf8; font-weight: 600; font-size: 14px;">Gerenciar origens &rarr;</span>
         </a>
 
+        <!-- Card 12: Apoio & Custos Mensais -->
+        <a href="/apoiar/admin.php" class="admin-card" style="border-top: 3px solid #10b981 !important;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                <span class="material-symbols-outlined" style="font-size: 32px; color: #10b981;">volunteer_activism</span>
+                <h2>Apoio &amp; Custos Mensais</h2>
+            </div>
+            <p>
+                Atualize os custos recorrentes (hospedagem, domínio e reajustes por mês), copie a URL do webhook e acompanhe as contribuições Pix.
+            </p>
+            <span style="display: inline-block; margin-top: 16px; color: #10b981; font-weight: 600; font-size: 14px;">Gerenciar custos &rarr;</span>
+        </a>
+
     </div>
     
     <div style="margin-top: 40px; text-align: center; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px;">

@@ -1,12 +1,16 @@
 <?php
 require_once $_SERVER['DOCUMENT_ROOT'] . '/config/session.php';
 include_once($_SERVER['DOCUMENT_ROOT'] . "/elements/login_info.php");
+require_once $_SERVER['DOCUMENT_ROOT'] . '/apoiar/config.php';
+
+$mostrarBannerApoio = apoiar_usuario_pode_ver();
+$resumoApoio = $mostrarBannerApoio ? apoiar_calcular_resumo_financeiro() : null;
 
 // Configurações do Header Dinâmico com o novo CSS
 $page_title = "CONFUSA - CONFUSA.top";
 $css_login = 'login';
 $aux_css = 'home_redesign'; // Carrega o novo css/home_redesign.css
-$css_versao = '2.3.1';     // Versionamento atualizado
+$css_versao = '2.3.2';     // Versionamento atualizado
 
 include_once($_SERVER['DOCUMENT_ROOT'] . "/elements/header.php");
 
@@ -215,6 +219,58 @@ if (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] === true) {
         </a>
 
     </section>
+
+    <?php if ($mostrarBannerApoio && is_array($resumoApoio)): ?>
+    <!-- Apoio Comunitário & Transparência -->
+    <section class="home-support-banner" aria-label="Apoio comunitário ao CONFUSA.top">
+        <div class="home-support-info">
+            <div class="home-support-icon">
+                <span class="material-symbols-outlined">volunteer_activism</span>
+            </div>
+            <div class="home-support-text">
+                <h3>Apoie o CONFUSA.top</h3>
+                <?php if (!empty($resumoApoio['aguardando_inicio']) && !empty($resumoApoio['pago_ate'])): ?>
+                    <p>Contas em dia até <?php echo htmlspecialchars(apoiar_format_ym($resumoApoio['pago_ate'])); ?> — contribuições viram reserva para os próximos meses.</p>
+                <?php else: ?>
+                    <p>Ajude a manter servidor e domínio no ar com transparência acumulada.</p>
+                <?php endif; ?>
+            </div>
+        </div>
+
+        <div class="home-support-progress-wrap">
+            <div class="home-support-progress-header">
+                <span>
+                    <?php if (!empty($resumoApoio['aguardando_inicio'])): ?>
+                        <strong><?php echo apoiar_format_brl($resumoApoio['total_arrecadado']); ?></strong>
+                        em reserva para <?php echo htmlspecialchars(apoiar_format_ym($resumoApoio['mes_inicio'])); ?>
+                    <?php else: ?>
+                        <strong><?php echo apoiar_format_brl($resumoApoio['total_arrecadado']); ?></strong>
+                        de <?php echo apoiar_format_brl($resumoApoio['custo_acumulado']); ?> acumulados
+                    <?php endif; ?>
+                </span>
+                <span><?php echo apoiar_format_brl($resumoApoio['custo_mensal']); ?>/mês</span>
+            </div>
+            <div class="home-support-track">
+                <?php
+                $homeFillCovered = !empty($resumoApoio['aguardando_inicio'])
+                    ? ($resumoApoio['meta_referencia'] > 0 && $resumoApoio['total_arrecadado'] >= $resumoApoio['meta_referencia'])
+                    : ($resumoApoio['balanco'] >= 0);
+                ?>
+                <div
+                    class="home-support-fill <?php echo $homeFillCovered ? 'is-covered' : ''; ?>"
+                    style="width: <?php echo number_format($resumoApoio['percentual_cobertura'], 2, '.', ''); ?>%;"
+                ></div>
+            </div>
+        </div>
+
+        <div class="home-support-action">
+            <a href="/apoiar/" class="home-support-btn">
+                <span class="material-symbols-outlined" style="font-size: 18px;">pix</span>
+                Apoiar via Pix
+            </a>
+        </div>
+    </section>
+    <?php endif; ?>
 
     <!-- Outros Links e Ecossistema -->
     <h2 class="hub-section-title">Ecossistema & Comunidade</h2>

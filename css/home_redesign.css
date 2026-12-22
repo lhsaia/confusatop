@@ -686,3 +686,146 @@ body #hamburger-menu #close-menu[style*="display: block"] {
   }
 }
 
+/* ==========================================================================
+   Faixa de Apoio Comunitário na Home Hub (.home-support-banner)
+   ========================================================================== */
+.home-support-banner {
+  background: var(--bg-card);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-card);
+  border-radius: 18px;
+  padding: 1.35rem 1.6rem;
+  margin-bottom: 3.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+  transition: transform 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+.home-support-banner:hover {
+  border-color: var(--border-card-hover);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4), 0 0 22px rgba(56, 189, 248, 0.16);
+}
+
+.home-support-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.home-support-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: rgba(52, 211, 153, 0.15);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: var(--accent-emerald);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.home-support-text h3 {
+  font-family: var(--font-heading);
+  font-size: 1.12rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 3px 0;
+}
+
+.home-support-text p {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin: 0;
+  line-height: 1.45;
+}
+
+.home-support-progress-wrap {
+  flex: 1 1 260px;
+  min-width: 220px;
+}
+
+.home-support-progress-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  margin-bottom: 0.45rem;
+  color: var(--text-secondary);
+}
+
+.home-support-progress-header strong {
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-size: 0.94rem;
+}
+
+.home-support-track {
+  width: 100%;
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.home-support-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0284c7 0%, #38bdf8 100%);
+  transition: width 0.5s ease;
+}
+
+.home-support-fill.is-covered {
+  background: linear-gradient(90deg, #10b981 0%, #34d399 100%);
+}
+
+.home-support-action {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.home-support-btn {
+  width: auto !important;
+  max-width: fit-content;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff !important;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(16, 185, 129, 0.3);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.home-support-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(16, 185, 129, 0.42);
+}
+
+@media (max-width: 768px) {
+  .home-support-banner {
+    padding: 1.1rem 1.15rem;
+    gap: 1rem;
+  }
+
+  .home-support-btn {
+    width: auto !important;
+    max-width: fit-content;
+  }
+}
+
+
