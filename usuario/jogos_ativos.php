@@ -417,7 +417,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                                         🔒 Escalar <?php echo htmlspecialchars($tA['nome']); ?> (<?php echo $bloqueioMotivo; ?>)
                                     </button>
                                 <?php else: ?>
-                                    <a href="/competicoes/escalacao_jogo.php?comp=<?php echo $j['comp_id']; ?>&team=<?php echo $tA['id']; ?>&jogo=<?php echo $j['match_id']; ?>" 
+                                    <a href="/competicoes/escalacao_jogo.php?comp=<?php echo $j['comp_id']; ?>&team=<?php echo $tA['id']; ?>&jogo=<?php echo $j['match_id']; ?>&origem=jogos_ativos" 
                                        style="display: inline-flex; align-items: center; gap: 5px; background: #0284c7; color: #fff; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 600; width: auto !important; max-width: fit-content !important; transition: background 0.2s;"
                                        onmouseover="this.style.background='#0369a1'" onmouseout="this.style.background='#0284c7'">
                                         📋 Escalar <?php echo htmlspecialchars($tA['nome']); ?>
@@ -432,7 +432,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
                                         🔒 Escalar <?php echo htmlspecialchars($tB['nome']); ?> (<?php echo $bloqueioMotivo; ?>)
                                     </button>
                                 <?php else: ?>
-                                    <a href="/competicoes/escalacao_jogo.php?comp=<?php echo $j['comp_id']; ?>&team=<?php echo $tB['id']; ?>&jogo=<?php echo $j['match_id']; ?>" 
+                                    <a href="/competicoes/escalacao_jogo.php?comp=<?php echo $j['comp_id']; ?>&team=<?php echo $tB['id']; ?>&jogo=<?php echo $j['match_id']; ?>&origem=jogos_ativos" 
                                        style="display: inline-flex; align-items: center; gap: 5px; background: #0284c7; color: #fff; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-size: 0.85rem; font-weight: 600; width: auto !important; max-width: fit-content !important; transition: background 0.2s;"
                                        onmouseover="this.style.background='#0369a1'" onmouseout="this.style.background='#0284c7'">
                                         📋 Escalar <?php echo htmlspecialchars($tB['nome']); ?>

@@ -9,9 +9,40 @@
   },
     "days": [
     {
+      "id": "day_22_12_2026",
+      "date": "22/12/2026",
+      "items": [
+        {
+          "badge": "bugfix",
+          "title": "Correção na paginação da lista de jogos e competições",
+          "desc": "Corrigido erro de índice na paginação que ocultava o último item quando o total de registros era múltiplo da quantidade por página."
+        }
+      ]
+    },
+    {
       "id": "day_21_12_2026",
       "date": "21/12/2026",
       "items": [
+        {
+          "badge": "new",
+          "title": "Apoio via Pix e Transparência",
+          "desc": "Nova página /apoiar para contribuições via Pix em tempo real, barra de cobertura de custos na Home e gestão de custos recorrentes pelo painel admin."
+        },
+        {
+          "badge": "new",
+          "title": "Pontuação personalizada em competições",
+          "desc": "Agora é possível definir quantos pontos valem vitórias e empates nas opções da competição, aplicando o cálculo automaticamente na classificação, confronto direto, exportação e PoltronaScore."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Idade realista no Hexagen de árbitros",
+          "desc": "Ajustada a faixa de geração de idade de novos trios de arbitragem no Hexagen para 26 a 48 anos (média 36), evitando a criação excessiva de árbitros muito jovens."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Retorno da tela de escalação em competições de terceiros",
+          "desc": "Corrigido o botão Voltar na tela de escalação de partidas para redirecionar treinadores de times em campeonatos de outros usuários de volta para Próximos Jogos, evitando abrir a tela interna da competição."
+        },
         {
           "badge": "bugfix",
           "title": "Formatos Conferências e Split disponíveis ao criar campeonato por liga",
