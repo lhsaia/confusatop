@@ -1134,7 +1134,7 @@ $(document).ready(function($){
 			// criar linhas
 			$.each(allItems, function(index, val){
 
-				if(index>=(from_result_num-1) && index<=(from_result_num+results_per_page-2)){
+				if(index >= from_result_num && index < (from_result_num + results_per_page)){
 				
 				var dataDisplay = "";
 				var horaDisplay = "";
