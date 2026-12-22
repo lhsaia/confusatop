@@ -624,7 +624,7 @@ class Driver extends db_name implements \JsonSerializable{
 	}
 
   public function loadDriver($id){
-    $id = htmlspecialchars(strip_tags($id));
+    $id = htmlspecialchars(strip_tags((string)($id ?? '')));
     $query = "SELECT driver.genre, driver.tv_name, driver.status, hicomp.name as highest_comp, driver.name, driver.photo, competition.name as competition, driver.bio, driver.helmet, driver.level, driver.speed, driver.pace, driver.start_skills, 
 				driver.technique, driver.rain_skills, driver.aggressiveness, car.picture as car_picture, driver.car_id, car.team_name as team_name, driver.number, 
 				p.nome as country_name, p.id as country_id, p.bandeira as country_flag, driver.birth_date, driver.birth_place 
@@ -644,7 +644,7 @@ class Driver extends db_name implements \JsonSerializable{
 	
 	  public function loadDriverGridInfo($id){
     //$timestamp = time();
-    $id = htmlspecialchars(strip_tags($id));
+    $id = htmlspecialchars(strip_tags((string)($id ?? '')));
     $query = "SELECT 
 				gh.melhor_posicao_grid as best_grid_position, 
 				gh.best_grid_position_times 
@@ -669,7 +669,7 @@ class Driver extends db_name implements \JsonSerializable{
 	
 	  public function loadDriverRaceInfo($id){
     //$timestamp = time();
-    $id = htmlspecialchars(strip_tags($id));
+    $id = htmlspecialchars(strip_tags((string)($id ?? '')));
     $query = "SELECT rh.pontos, rh.gps, rh.podiums, rh.abandon,  
 				rh.melhor_posicao as best_position, 
 				rh.best_position_times 
@@ -693,7 +693,7 @@ class Driver extends db_name implements \JsonSerializable{
 
   public function insertDriver($driver_data){
     foreach($driver_data as &$data){
-      $data = htmlspecialchars(strip_tags($data));
+      $data = htmlspecialchars(strip_tags((string)($data ?? '')));
     }
     unset($data);
     $query = "INSERT INTO driver (name, tv_name, genre, bio, level, speed, pace, start_skills, technique, rain_skills, aggressiveness, car_id, number, country, birth_date, birth_place, status, photo, helmet) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?) ";
@@ -714,10 +714,10 @@ class Driver extends db_name implements \JsonSerializable{
 
   public function updateDriver($id, $driver_data){
     foreach($driver_data as &$single_data){
-      $single_data = htmlspecialchars(strip_tags($single_data));
+      $single_data = htmlspecialchars(strip_tags((string)($single_data ?? '')));
     }
     unset($single_data);
-    $id = htmlspecialchars(strip_tags($id));
+    $id = htmlspecialchars(strip_tags((string)($id ?? '')));
 
     //var_dump($driver_data);
 
@@ -744,7 +744,7 @@ class Driver extends db_name implements \JsonSerializable{
   }
 
   public function getDriversByTeam($teamId){
-    $teamId = htmlspecialchars(strip_tags($teamId));
+    $teamId = htmlspecialchars(strip_tags((string)($teamId ?? '')));
     $query = "SELECT driver.id, driver.name, driver.photo FROM driver WHERE car_id = :id ORDER BY team_position LIMIT 0,2";
     $stmt = $this->conn->prepare($query);
     $stmt->bindParam(":id", $teamId);
@@ -757,8 +757,8 @@ class Driver extends db_name implements \JsonSerializable{
   }
 
   public function updateDriverTeam($driver_id, $team_id, $position){
-    $team_id = htmlspecialchars(strip_tags($team_id));
-    $driver_id = htmlspecialchars(strip_tags($driver_id));
+    $team_id = htmlspecialchars(strip_tags((string)($team_id ?? '')));
+    $driver_id = htmlspecialchars(strip_tags((string)($driver_id ?? '')));
 
     $this->fireDriver($team_id, $position);
 
@@ -772,8 +772,8 @@ class Driver extends db_name implements \JsonSerializable{
   }
 
   public function fireDriver($car_id, $position){
-    $car_id = htmlspecialchars(strip_tags($car_id));
-    $position = htmlspecialchars(strip_tags($position));
+    $car_id = htmlspecialchars(strip_tags((string)($car_id ?? '')));
+    $position = htmlspecialchars(strip_tags((string)($position ?? '')));
     $clean_query = "UPDATE driver SET car_id = 0 WHERE car_id = :car_id AND team_position = :team_position";
     $stmt = $this->conn->prepare($clean_query);
     $stmt->bindParam(":car_id", $car_id);
@@ -783,8 +783,8 @@ class Driver extends db_name implements \JsonSerializable{
   }
 
   public function isNotOwner($driver_id, $user_id){
-    $driver_id = htmlspecialchars(strip_tags($driver_id));
-    $user_id = htmlspecialchars(strip_tags($user_id));
+    $driver_id = htmlspecialchars(strip_tags((string)($driver_id ?? '')));
+    $user_id = htmlspecialchars(strip_tags((string)($user_id ?? '')));
 
     $query = "SELECT p.dono FROM driver LEFT JOIN ".$this->db_name.".paises p ON p.id = driver.country WHERE driver.id = ? ";
     $stmt = $this->conn->prepare($query);
@@ -808,7 +808,7 @@ class Driver extends db_name implements \JsonSerializable{
   
   public function getIDbyName($name){
 	  
-	$name = htmlspecialchars(strip_tags($name));
+	$name = htmlspecialchars(strip_tags((string)($name ?? '')));
 	
 	$name = str_replace("&quot;",'"',$name);
 	$name = str_replace("&apos;",'\'',$name);
@@ -845,7 +845,7 @@ class Driver extends db_name implements \JsonSerializable{
   
   
 	public function getDriverOwner($driver_id){
-		$driver_id = htmlspecialchars(strip_tags($driver_id));
+		$driver_id = htmlspecialchars(strip_tags((string)($driver_id ?? '')));
 
 		$query = "SELECT p.dono FROM driver LEFT JOIN ".$this->db_name.".paises p ON p.id = driver.country WHERE driver.id = :driver_id ";
 		$stmt = $this->conn->prepare($query);
@@ -857,7 +857,7 @@ class Driver extends db_name implements \JsonSerializable{
    }
    
 	public function getCompetitionOwner($driver_id){
-		$driver_id = htmlspecialchars(strip_tags($driver_id));
+		$driver_id = htmlspecialchars(strip_tags((string)($driver_id ?? '')));
 
 		$query = "SELECT c.owner FROM driver d LEFT JOIN car r ON d.car_id = r.id LEFT JOIN competition c ON c.id = r.competition_id WHERE d.id = :driver_id ";
 		$stmt = $this->conn->prepare($query);

@@ -168,7 +168,7 @@ class Car extends db_name implements \JsonSerializable{
   }
 
   public function loadCar($id){
-    $id = htmlspecialchars(strip_tags($id));
+    $id = htmlspecialchars(strip_tags((string)($id ?? '')));
     $query = "SELECT suit as car_suit, color, tv_name, team_name as name, engine, chassis, car.logo, pit_stop_skills, strategy, reliability, team_chief, tech_chief, base, chassis_name, engine_name, picture as car_picture, competition.name as competition, competition_id, p.nome as country_name, p.id as country_id, p.bandeira as country_flag FROM car LEFT JOIN competition ON car.competition_id = competition.id LEFT JOIN ".$this->db_name.".paises p ON p.id = car.country WHERE car.id = :id";
     $stmt = $this->conn->prepare($query);
     $stmt->bindParam(":id",$id);
@@ -179,7 +179,7 @@ class Car extends db_name implements \JsonSerializable{
 
   public function insertCar($car_data){
     foreach($car_data as &$data){
-      $data = htmlspecialchars(strip_tags($data));
+      $data = htmlspecialchars(strip_tags((string)($data ?? '')));
     }
     unset($data);
     $query = "INSERT INTO car (team_name, tv_name, color, country, engine, chassis, pit_stop_skills, strategy, reliability, competition_id, team_chief, tech_chief, base, chassis_name, engine_name, logo, picture, suit) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ";
@@ -200,10 +200,10 @@ class Car extends db_name implements \JsonSerializable{
 
   public function updateCar($id, $car_data){
     foreach($car_data as &$single_data){
-      $single_data = htmlspecialchars(strip_tags($single_data));
+      $single_data = htmlspecialchars(strip_tags((string)($single_data ?? '')));
     }
     unset($single_data);
-    $id = htmlspecialchars(strip_tags($id));
+    $id = htmlspecialchars(strip_tags((string)($id ?? '')));
 
     //var_dump($driver_data);
 
@@ -228,8 +228,8 @@ class Car extends db_name implements \JsonSerializable{
   }
 
   public function isNotOwner($car_id, $user_id){
-    $car_id = htmlspecialchars(strip_tags($car_id));
-    $user_id = htmlspecialchars(strip_tags($user_id));
+    $car_id = htmlspecialchars(strip_tags((string)($car_id ?? '')));
+    $user_id = htmlspecialchars(strip_tags((string)($user_id ?? '')));
 
     $query = "SELECT p.dono FROM car LEFT JOIN ".$this->db_name.".paises p ON p.id = car.country WHERE car.id = ? ";
     $stmt = $this->conn->prepare($query);
@@ -252,7 +252,7 @@ class Car extends db_name implements \JsonSerializable{
   }
   
   	public function getCarOwner($car_id){
-		$car_id = htmlspecialchars(strip_tags($car_id));
+		$car_id = htmlspecialchars(strip_tags((string)($car_id ?? '')));
 
 		$query = "SELECT p.dono FROM car LEFT JOIN ".$this->db_name.".paises p ON p.id = car.country WHERE car.id = :car_id ";
 		$stmt = $this->conn->prepare($query);
@@ -264,7 +264,7 @@ class Car extends db_name implements \JsonSerializable{
    }
    
 	public function getCompetitionOwner($car_id){
-		$car_id = htmlspecialchars(strip_tags($car_id));
+		$car_id = htmlspecialchars(strip_tags((string)($car_id ?? '')));
 
 		$query = "SELECT c.owner FROM car r LEFT JOIN competition c ON c.id = r.competition_id WHERE r.id = :car_id ";
 		$stmt = $this->conn->prepare($query);

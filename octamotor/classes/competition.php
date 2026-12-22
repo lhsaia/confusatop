@@ -542,7 +542,7 @@ if($number != null){
   
   public function getLogoFromName($name){
 	  
-	$name = htmlspecialchars(strip_tags($name));
+	$name = htmlspecialchars(strip_tags((string)($name ?? '')));
 	
 	$name = "%" . $name . "%";
 	  
@@ -557,7 +557,7 @@ if($number != null){
   }
   
   public function getCompetitionLockedStatusByDriver($driver_id){
-	  	$driver_id = htmlspecialchars(strip_tags($driver_id));
+	  	$driver_id = htmlspecialchars(strip_tags((string)($driver_id ?? '')));
 
 		$query = "SELECT c.locked FROM driver d LEFT JOIN car r ON d.car_id = r.id LEFT JOIN competition c ON c.id = r.competition_id WHERE d.id = :driver_id ";
 		$stmt = $this->conn->prepare($query);
@@ -569,7 +569,7 @@ if($number != null){
   }
   
     public function getCompetitionLockedStatusByCar($car_id){
-	  	$car_id = htmlspecialchars(strip_tags($car_id));
+	  	$car_id = htmlspecialchars(strip_tags((string)($car_id ?? '')));
 
 		$query = "SELECT c.locked FROM car r LEFT JOIN competition c ON c.id = r.competition_id WHERE r.id = :car_id ";
 		$stmt = $this->conn->prepare($query);

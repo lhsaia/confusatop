@@ -2,7 +2,11 @@
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/config/session.php';
 
-$id = $_POST["id"];
+$id = (isset($_POST["id"]) && is_numeric($_POST["id"])) ? (int)$_POST["id"] : 0;
+
+if ($id <= 0) {
+    die(json_encode(["driver_data" => false, "driver_race_data" => false, "driver_grid_data" => false, "can_edit" => false]));
+}
 
 require_once "config/database.php";
 require_once "classes/driver.php";
@@ -23,7 +27,9 @@ $driver_grid_info = $driver->loadDriverGridInfo($id);
 
 $result = $driver_info->fetch(PDO::FETCH_ASSOC);
 
-$result["bio"] = html_entity_decode($result['bio']);
+if (is_array($result)) {
+    $result["bio"] = html_entity_decode((string)($result['bio'] ?? ''));
+}
 
 $result_race = $driver_race_info->fetch(PDO::FETCH_ASSOC);
 $result_grid = $driver_grid_info->fetch(PDO::FETCH_ASSOC);

@@ -5,7 +5,11 @@
 
 require_once $_SERVER['DOCUMENT_ROOT'] . '/config/session.php';
 
-$id = $_POST["id"];
+$id = (isset($_POST["id"]) && is_numeric($_POST["id"])) ? (int)$_POST["id"] : 0;
+
+if ($id <= 0) {
+    die(json_encode(["car_data" => false, "driver_data" => [], "can_edit" => false]));
+}
 
 require_once "config/database.php";
 require_once "classes/driver.php";
