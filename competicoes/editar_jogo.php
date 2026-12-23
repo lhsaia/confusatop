@@ -109,6 +109,22 @@ if ($grupo !== null) {
 $stmt->bindParam(':id', $idPartida);
 
 if($stmt->execute()){
+    if ((int)$estadio > 0) {
+        try {
+            $db3Path = $_SERVER['DOCUMENT_ROOT'] . "/competicoes/databases/" . (int)$idCompeticao . "-database.db3";
+            if (file_exists($db3Path)) {
+                require_once $_SERVER['DOCUMENT_ROOT'] . "/config/sqliteDatabase.php";
+                require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/hexacolor/simulador_helper.php";
+                $liteDbSync = new SQLiteDatabase();
+                $liteDbSync->fileName = $db3Path;
+                $sdbSync = $liteDbSync->getConnection();
+                if ($sdbSync) {
+                    sincronizarEstadioDoMariaDBParaSQLite($db, $sdbSync, (int)$estadio);
+                    $sdbSync = null;
+                }
+            }
+        } catch (\Throwable $e) {}
+    }
     echo json_encode(array("success" => true));
 } else {
     echo json_encode(array("success" => false, "error" => "Erro ao atualizar banco de dados."));

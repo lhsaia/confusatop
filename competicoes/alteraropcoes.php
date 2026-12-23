@@ -126,23 +126,67 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST'){
                 }
 
                 // --- 2. Sincronizar Estádios ---
+                require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/hexacolor/simulador_helper.php";
+
+                // Snapshot dos estádios atuais no SQLite (preserva estádios locais/YMT sem correspondência no MariaDB)
+                $estadiosAnteriores = [];
+                $stmtSnapEst = $sdb->query("SELECT ID, Nome, Capacidade, Clima, Altitude, Caldeirao FROM estadio");
+                if ($stmtSnapEst) {
+                    while ($snapRow = $stmtSnapEst->fetch(PDO::FETCH_ASSOC)) {
+                        $estadiosAnteriores[(int)$snapRow['ID']] = $snapRow;
+                    }
+                }
+
+                $estadiosManter = [];
+                $estadioIds = isset($_POST['estadios']) ? array_map('intval', $_POST['estadios']) : [];
+                foreach ($estadioIds as $eIdPost) {
+                    if ($eIdPost > 0) {
+                        $estadiosManter[$eIdPost] = true;
+                    }
+                }
+
+                // Se estadios_times == 1, manter também os estádios dos clubes participantes no SQLite
+                if ($estadios_times == 1) {
+                    $stmtClubeEst = $sdb->query("SELECT DISTINCT Estadio FROM clube WHERE Estadio IS NOT NULL AND Estadio != 0");
+                    if ($stmtClubeEst) {
+                        while ($cEstId = $stmtClubeEst->fetchColumn()) {
+                            $cEstInt = (int)$cEstId;
+                            if ($cEstInt !== 0) {
+                                $estadiosManter[$cEstInt] = true;
+                            }
+                        }
+                    }
+                }
+
+                // Sempre preservar estádios já atribuídos em jogos existentes da competição
+                $stmtJogosEst = $db->prepare("SELECT DISTINCT estadio_id FROM jogos_clube WHERE competicao_id = :idComp AND simulador_interno = 1 AND estadio_id IS NOT NULL AND estadio_id != 0");
+                $stmtJogosEst->bindValue(':idComp', $idCompeticao, PDO::PARAM_INT);
+                $stmtJogosEst->execute();
+                while ($jEstId = $stmtJogosEst->fetchColumn()) {
+                    $jEstInt = (int)$jEstId;
+                    if ($jEstInt !== 0) {
+                        $estadiosManter[$jEstInt] = true;
+                    }
+                }
+
                 $sdb->exec("DELETE FROM estadio");
 
-                $estadioIds = isset($_POST['estadios']) ? array_map('intval', $_POST['estadios']) : [];
-                if (!empty($estadioIds)) {
-                    $estadiosQuery = "SELECT id, Nome, Capacidade, Clima, Altitude, Caldeirao FROM estadio WHERE id IN (" . implode(',', $estadioIds) . ")";
-                    $stmtEst = $db->query($estadiosQuery);
-                    if ($stmtEst) {
-                        $stmtInsertEst = $sdb->prepare("INSERT INTO estadio (ID, Nome, Capacidade, Clima, Altitude, Caldeirao) VALUES (:id, :nome, :cap, :clima, :alt, :cald)");
-                        while ($row = $stmtEst->fetch(PDO::FETCH_ASSOC)) {
-                            $stmtInsertEst->bindValue(':id', (int)$row['id'], PDO::PARAM_INT);
-                            $stmtInsertEst->bindValue(':nome', $row['Nome']);
-                            $stmtInsertEst->bindValue(':cap', (int)$row['Capacidade'], PDO::PARAM_INT);
-                            $stmtInsertEst->bindValue(':clima', (int)$row['Clima'], PDO::PARAM_INT);
-                            $stmtInsertEst->bindValue(':alt', (int)$row['Altitude'], PDO::PARAM_INT);
-                            $stmtInsertEst->bindValue(':cald', (int)$row['Caldeirao'], PDO::PARAM_INT);
-                            $stmtInsertEst->execute();
-                        }
+                $stmtInsertEstSnap = $sdb->prepare("INSERT OR REPLACE INTO estadio (ID, Nome, Capacidade, Clima, Altitude, Caldeirao) VALUES (:id, :nome, :cap, :clima, :alt, :cald)");
+                foreach (array_keys($estadiosManter) as $estId) {
+                    $estId = (int)$estId;
+                    $sincronizado = false;
+                    if ($estId > 0) {
+                        $sincronizado = sincronizarEstadioDoMariaDBParaSQLite($db, $sdb, $estId);
+                    }
+                    if (!$sincronizado && isset($estadiosAnteriores[$estId])) {
+                        $snap = $estadiosAnteriores[$estId];
+                        $stmtInsertEstSnap->bindValue(':id', (int)$snap['ID'], PDO::PARAM_INT);
+                        $stmtInsertEstSnap->bindValue(':nome', (string)($snap['Nome'] ?? ''), PDO::PARAM_STR);
+                        $stmtInsertEstSnap->bindValue(':cap', (int)($snap['Capacidade'] ?? 0), PDO::PARAM_INT);
+                        $stmtInsertEstSnap->bindValue(':clima', (int)($snap['Clima'] ?? 0), PDO::PARAM_INT);
+                        $stmtInsertEstSnap->bindValue(':alt', (int)($snap['Altitude'] ?? 0), PDO::PARAM_INT);
+                        $stmtInsertEstSnap->bindValue(':cald', (int)($snap['Caldeirao'] ?? 0), PDO::PARAM_INT);
+                        $stmtInsertEstSnap->execute();
                     }
                 }
 

@@ -50,6 +50,12 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
 
     //alterar arbitro
     if($competicao->inserirJogo($id_competicao,$timeA,$timeB,$fase,$arbitro,$estadio, $datetime, $neutro, null, null, null, null, $subir_live)){
+        if ((int)$estadio > 0 && $ldb) {
+            try {
+                require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/hexacolor/simulador_helper.php";
+                sincronizarEstadioDoMariaDBParaSQLite($db, $ldb, (int)$estadio);
+            } catch (\Throwable $e) {}
+        }
         $is_success = true;
         $error_msg .= "";
     } else {

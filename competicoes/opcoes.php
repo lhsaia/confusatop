@@ -902,7 +902,7 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 			Estádios da Competição
 		</h3>
 
-		<label for='select_estadios'>Selecionar Estádios <?php echo $sede_id > 0 ? '(Apenas da Sede)' : ''; ?></label>
+		<label for='select_estadios'>Estádios Extras / Campo Neutro <?php echo $sede_id > 0 ? '(Apenas da Sede)' : ''; ?></label>
 		<select name='select_estadios[]' id='select_estadios' class='select2-multiple' multiple='multiple' style='width: 92%;'>
 			<?php foreach($todosEstadios as $est): ?>
 				<option value='<?php echo $est['id']; ?>' <?php echo in_array($est['id'], $selectedEstadios) ? 'selected' : ''; ?>>
@@ -910,11 +910,13 @@ require_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 				</option>
 			<?php endforeach; ?>
 		</select>
+		<small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: 4px;">Estádios usados em jogos de campo neutro, finais únicas e disponibilizados como opção na Lista de Jogos. Se a opção abaixo estiver desmarcada, apenas os estádios selecionados aqui entram no sorteio ao gerar a tabela.</small>
 
 		<label for='input_estadiostimes' style='margin-top: 15px;'>
-			Disponibilizar estádios dos times da casa?
+			Incluir automaticamente os estádios dos times mandantes
 			<input type='checkbox' name='input_estadiostimes' id='input_estadiostimes' <?php echo (!isset($options['estadios_times']) || $options['estadios_times'] ? 'checked' : ''); ?> />
 		</label>
+		<small style="color: #64748b; font-size: 0.8rem; display: block; margin-top: 4px;">Marcado: inclui automaticamente os estádios de todos os clubes participantes (sem precisar adicioná-los manualmente acima) e define o estádio do mandante nos jogos com mando. Desmarcado: a tabela sorteia apenas entre os estádios selecionados acima. Estádios alterados manualmente na Lista de Jogos são sempre respeitados.</small>
 
 		<div style="display: flex; gap: 15px; flex-wrap: wrap; margin-top: 15px;">
 			<div style="flex: 1; min-width: 200px;">

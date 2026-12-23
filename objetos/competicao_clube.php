@@ -1660,6 +1660,27 @@ class Competicao_clube{
 				$slotCondB .= " OR TRIM(timeB_nome) = $slotCleanQuote OR TRIM(timeB_nome) = $slotWithoutQuote OR TRIM(timeB_nome) = $slotWithQuote";
 			}
 
+			$options = $this->getOptions($idCompeticao);
+			$estadios_times = isset($options['estadios_times']) ? intval($options['estadios_times']) : 1;
+			$jogosParaAtualizarEstadio = [];
+			$docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : dirname(__DIR__);
+			$db3File = $docRoot . "/competicoes/databases/" . $idCompeticao . "-database.db3";
+			$sdbSlot = null;
+			if ($estadios_times == 1 && file_exists($db3File)) {
+				$liteDb = new SQLiteDatabase();
+				$liteDb->fileName = $db3File;
+				$sdbSlot = $liteDb->getConnection();
+			}
+
+			if ($estadios_times == 1) {
+				$stCollect1 = $this->conn->query("SELECT id FROM jogos_clube WHERE competicao_id = $idCompeticao AND simulador_interno = 1 AND status = 0 AND neutro = 0 AND ($slotCondA) $whereExtraA AND (estadio_id IS NULL OR estadio_id = 0 OR timeA_id = 0 OR timeA_id < 0)");
+				if ($stCollect1) {
+					while ($rCol1 = $stCollect1->fetch(PDO::FETCH_ASSOC)) {
+						$jogosParaAtualizarEstadio[(int)$rCol1['id']] = true;
+					}
+				}
+			}
+
 			// 1. Atualizar por nome do slot (placeholder) ou vaga legado
 			$this->conn->exec("UPDATE jogos_clube 
 			                   SET timeA_id = $idTimeReal, timeA_nome = NULL 
@@ -1684,6 +1705,26 @@ class Competicao_clube{
 				$whereReplaceA = implode(' OR ', array_unique($condsReplaceA));
 				$whereReplaceB = implode(' OR ', array_unique($condsReplaceB));
 
+				if ($estadios_times == 1) {
+					$prevEstId = 0;
+					if ($sdbSlot) {
+						$stPrevClube = $sdbSlot->prepare("SELECT Estadio FROM clube WHERE ID = :id LIMIT 1");
+						$stPrevClube->bindValue(':id', $prevTimeId, PDO::PARAM_INT);
+						$stPrevClube->execute();
+						$rPrevC = $stPrevClube->fetch(PDO::FETCH_ASSOC);
+						if ($rPrevC && !empty($rPrevC['Estadio'])) {
+							$prevEstId = intval($rPrevC['Estadio']);
+						}
+					}
+					$estFilter = ($prevEstId > 0) ? "(estadio_id IS NULL OR estadio_id = 0 OR estadio_id = $prevEstId)" : "(estadio_id IS NULL OR estadio_id = 0)";
+					$stCollect2 = $this->conn->query("SELECT id FROM jogos_clube WHERE competicao_id = $idCompeticao AND simulador_interno = 1 AND status = 0 AND neutro = 0 AND ($whereReplaceA) $whereExtraA AND $estFilter");
+					if ($stCollect2) {
+						while ($rCol2 = $stCollect2->fetch(PDO::FETCH_ASSOC)) {
+							$jogosParaAtualizarEstadio[(int)$rCol2['id']] = true;
+						}
+					}
+				}
+
 				$this->conn->exec("UPDATE jogos_clube 
 				                   SET timeA_id = $idTimeReal 
 				                   WHERE competicao_id = $idCompeticao 
@@ -1697,34 +1738,22 @@ class Competicao_clube{
 				                     AND ($whereReplaceB) $whereExtraB");
 			}
 			
-			// 3. Atualizar estádios dos jogos mandantes se estádio for por time
-			$options = $this->getOptions($idCompeticao);
-			$estadios_times = isset($options['estadios_times']) ? intval($options['estadios_times']) : 1;
-			if ($estadios_times == 1) {
-				$docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : dirname(__DIR__);
-				$db3File = $docRoot . "/competicoes/databases/" . $idCompeticao . "-database.db3";
-				if (file_exists($db3File)) {
-					$liteDb = new SQLiteDatabase();
-					$liteDb->fileName = $db3File;
-					$sdb = $liteDb->getConnection();
-					if ($sdb) {
-						$stClube = $sdb->prepare("SELECT Estadio FROM clube WHERE ID = :id");
-						$stClube->bindParam(':id', $idTimeReal);
-						$stClube->execute();
-						$rC = $stClube->fetch(PDO::FETCH_ASSOC);
-						if ($rC && !empty($rC['Estadio'])) {
-							$estId = intval($rC['Estadio']);
-							$stUpdEst = $this->conn->prepare("UPDATE jogos_clube 
-							                                  SET estadio_id = :estId 
-							                                  WHERE competicao_id = :idComp 
-							                                    AND simulador_interno = 1 
-							                                    AND timeA_id = :idTime");
-							$stUpdEst->bindParam(':estId', $estId, PDO::PARAM_INT);
-							$stUpdEst->bindParam(':idComp', $idCompeticao, PDO::PARAM_INT);
-							$stUpdEst->bindParam(':idTime', $idTimeReal, PDO::PARAM_INT);
-							$stUpdEst->execute();
-						}
-					}
+			// 3. Atualizar estádios apenas dos jogos recém-preenchidos (preserva estádios editados manualmente, neutros e já simulados)
+			if ($estadios_times == 1 && !empty($jogosParaAtualizarEstadio) && $sdbSlot) {
+				$stClube = $sdbSlot->prepare("SELECT Estadio FROM clube WHERE ID = :id");
+				$stClube->bindParam(':id', $idTimeReal);
+				$stClube->execute();
+				$rC = $stClube->fetch(PDO::FETCH_ASSOC);
+				if ($rC && !empty($rC['Estadio'])) {
+					$estId = intval($rC['Estadio']);
+					$idsAtualizar = implode(',', array_map('intval', array_keys($jogosParaAtualizarEstadio)));
+					$stUpdEst = $this->conn->prepare("UPDATE jogos_clube 
+					                                  SET estadio_id = :estId 
+					                                  WHERE id IN ($idsAtualizar)
+					                                    AND status = 0 
+					                                    AND neutro = 0");
+					$stUpdEst->bindParam(':estId', $estId, PDO::PARAM_INT);
+					$stUpdEst->execute();
 				}
 			}
 		} else {
@@ -1891,6 +1920,18 @@ class Competicao_clube{
 				$extraGrupo = " AND (UPPER(grupo) = '$grpLetra' OR grupo IS NULL OR grupo = '')";
 			}
 
+			$options = $this->getOptions($idCompeticao);
+			$estadios_times = isset($options['estadios_times']) ? intval($options['estadios_times']) : 1;
+			$jogosParaAtualizarEstadioDef = [];
+			if ($estadios_times == 1 && $teamId != 0) {
+				$stCollectDef = $this->conn->query("SELECT id FROM jogos_clube WHERE competicao_id = $idCompeticao AND simulador_interno = 1 AND status = 0 AND neutro = 0 AND ($whereA) $extraGrupo AND (timeA_id = 0 OR timeA_id IS NULL)");
+				if ($stCollectDef) {
+					while ($rColDef = $stCollectDef->fetch(PDO::FETCH_ASSOC)) {
+						$jogosParaAtualizarEstadioDef[(int)$rColDef['id']] = true;
+					}
+				}
+			}
+
 			$this->conn->exec("UPDATE jogos_clube 
 			                   SET timeA_id = $teamId 
 			                   WHERE competicao_id = $idCompeticao 
@@ -1903,10 +1944,8 @@ class Competicao_clube{
 			                     AND simulador_interno = 1 
 			                     AND ($whereB) $extraGrupo");
 			
-			// C. Atualizar estádio mandante se estadios_times == 1
-			$options = $this->getOptions($idCompeticao);
-			$estadios_times = isset($options['estadios_times']) ? intval($options['estadios_times']) : 1;
-			if ($estadios_times == 1 && $teamId != 0) {
+			// C. Atualizar estádio mandante apenas nos jogos recém-preenchidos se estadios_times == 1
+			if ($estadios_times == 1 && $teamId != 0 && !empty($jogosParaAtualizarEstadioDef)) {
 				$docRoot = !empty($_SERVER['DOCUMENT_ROOT']) ? $_SERVER['DOCUMENT_ROOT'] : dirname(__DIR__);
 				$db3File = $docRoot . "/competicoes/databases/" . $idCompeticao . "-database.db3";
 				if (file_exists($db3File)) {
@@ -1920,14 +1959,13 @@ class Competicao_clube{
 						$rC = $stClube->fetch(PDO::FETCH_ASSOC);
 						if ($rC && !empty($rC['Estadio'])) {
 							$estId = intval($rC['Estadio']);
+							$idsAtualizarDef = implode(',', array_map('intval', array_keys($jogosParaAtualizarEstadioDef)));
 							$stUpdEst = $this->conn->prepare("UPDATE jogos_clube 
 							                                  SET estadio_id = :estId 
-							                                  WHERE competicao_id = :idComp 
-							                                    AND simulador_interno = 1 
-							                                    AND timeA_id = :idTime");
+							                                  WHERE id IN ($idsAtualizarDef)
+							                                    AND status = 0 
+							                                    AND neutro = 0");
 							$stUpdEst->bindParam(':estId', $estId, PDO::PARAM_INT);
-							$stUpdEst->bindParam(':idComp', $idCompeticao, PDO::PARAM_INT);
-							$stUpdEst->bindParam(':idTime', $teamId, PDO::PARAM_INT);
 							$stUpdEst->execute();
 						}
 					}

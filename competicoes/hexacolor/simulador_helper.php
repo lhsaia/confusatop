@@ -1326,3 +1326,94 @@ if (!function_exists('criarCopiaSeguraSQLiteParaSimulacao')) {
     }
 }
 
+if (!function_exists('sincronizarEstadioDoMariaDBParaSQLite')) {
+    /**
+     * Garante que um estádio (e seu respectivo clima) exista no banco SQLite da competição,
+     * copiando os dados do MariaDB caso esteja ausente.
+     */
+    function sincronizarEstadioDoMariaDBParaSQLite($db, $ldb, $idEstadio) {
+        $idEstadio = (int)$idEstadio;
+        if (!$db || !$ldb || $idEstadio <= 0) {
+            return false;
+        }
+
+        $syncClima = function($climaId) use ($db, $ldb) {
+            $climaId = (int)$climaId;
+            if ($climaId <= 0) {
+                return;
+            }
+            $stCliCheck = $ldb->prepare("SELECT 1 FROM clima WHERE ID = :idCli LIMIT 1");
+            $stCliCheck->bindValue(':idCli', $climaId, PDO::PARAM_INT);
+            $stCliCheck->execute();
+            if ($stCliCheck->fetch()) {
+                return;
+            }
+
+            $stCliMdb = $db->prepare("SELECT ID, Nome, TempVerao, EstiloVerao, TempOutono, EstiloOutono, TempInverno, EstiloInverno, TempPrimavera, EstiloPrimavera, Hemisferio FROM clima WHERE ID = :idCli LIMIT 1");
+            $stCliMdb->bindValue(':idCli', $climaId, PDO::PARAM_INT);
+            $stCliMdb->execute();
+            $cRow = $stCliMdb->fetch(PDO::FETCH_ASSOC);
+            if (!$cRow) {
+                return;
+            }
+
+            $nomeClima = html_entity_decode((string)($cRow['Nome'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $stCliIns = $ldb->prepare("INSERT OR REPLACE INTO clima (ID, Nome, TempVerao, EstiloVerao, TempOutono, EstiloOutono, TempInverno, EstiloInverno, TempPrimavera, EstiloPrimavera, Hemisferio) VALUES (:id, :nome, :tv, :ev, :to, :eo, :ti, :ei, :tp, :ep, :hem)");
+            $stCliIns->bindValue(':id', (int)$cRow['ID'], PDO::PARAM_INT);
+            $stCliIns->bindValue(':nome', $nomeClima, PDO::PARAM_STR);
+            $stCliIns->bindValue(':tv', (string)($cRow['TempVerao'] ?? ''), PDO::PARAM_STR);
+            $stCliIns->bindValue(':ev', (string)($cRow['EstiloVerao'] ?? ''), PDO::PARAM_STR);
+            $stCliIns->bindValue(':to', (string)($cRow['TempOutono'] ?? ''), PDO::PARAM_STR);
+            $stCliIns->bindValue(':eo', (string)($cRow['EstiloOutono'] ?? ''), PDO::PARAM_STR);
+            $stCliIns->bindValue(':ti', (string)($cRow['TempInverno'] ?? ''), PDO::PARAM_STR);
+            $stCliIns->bindValue(':ei', (string)($cRow['EstiloInverno'] ?? ''), PDO::PARAM_STR);
+            $stCliIns->bindValue(':tp', (string)($cRow['TempPrimavera'] ?? ''), PDO::PARAM_STR);
+            $stCliIns->bindValue(':ep', (string)($cRow['EstiloPrimavera'] ?? ''), PDO::PARAM_STR);
+            $stCliIns->bindValue(':hem', (int)($cRow['Hemisferio'] ?? 0), PDO::PARAM_INT);
+            $stCliIns->execute();
+        };
+
+        try {
+            $stEstCheck = $ldb->prepare("SELECT ID, Clima FROM estadio WHERE ID = :id LIMIT 1");
+            $stEstCheck->bindValue(':id', $idEstadio, PDO::PARAM_INT);
+            $stEstCheck->execute();
+            $rEst = $stEstCheck->fetch(PDO::FETCH_ASSOC);
+            if ($rEst) {
+                $climaId = (int)($rEst['Clima'] ?? 0);
+                if ($climaId > 0) {
+                    $syncClima($climaId);
+                }
+                return true;
+            }
+
+            $stEstMdb = $db->prepare("SELECT ID, Nome, Capacidade, Clima, Altitude, Caldeirao FROM estadio WHERE ID = :id LIMIT 1");
+            $stEstMdb->bindValue(':id', $idEstadio, PDO::PARAM_INT);
+            $stEstMdb->execute();
+            $row = $stEstMdb->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                return false;
+            }
+
+            $nomeEstadio = html_entity_decode((string)($row['Nome'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $stEstIns = $ldb->prepare("INSERT OR REPLACE INTO estadio (ID, Nome, Capacidade, Clima, Altitude, Caldeirao) VALUES (:id, :nome, :cap, :clima, :alt, :cald)");
+            $stEstIns->bindValue(':id', (int)$row['ID'], PDO::PARAM_INT);
+            $stEstIns->bindValue(':nome', $nomeEstadio, PDO::PARAM_STR);
+            $stEstIns->bindValue(':cap', (int)($row['Capacidade'] ?? 0), PDO::PARAM_INT);
+            $stEstIns->bindValue(':clima', (int)($row['Clima'] ?? 0), PDO::PARAM_INT);
+            $stEstIns->bindValue(':alt', (int)($row['Altitude'] ?? 0), PDO::PARAM_INT);
+            $stEstIns->bindValue(':cald', (int)($row['Caldeirao'] ?? 0), PDO::PARAM_INT);
+            $stEstIns->execute();
+
+            if (!empty($row['Clima'])) {
+                $syncClima((int)$row['Clima']);
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            error_log("Erro em sincronizarEstadioDoMariaDBParaSQLite para estádio #{$idEstadio}: " . $e->getMessage());
+            return false;
+        }
+    }
+}
+
+

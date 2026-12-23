@@ -85,6 +85,7 @@ if (isset($_FILES['planilha_excel']) && !empty($_FILES['planilha_excel'])) {
             $successCount = 0;
             $errorCount = 0;
             $errors = [];
+            $estadiosImportados = [];
             
             while (true) {
                 // If there's no data in row, stop
@@ -166,6 +167,9 @@ if (isset($_FILES['planilha_excel']) && !empty($_FILES['planilha_excel'])) {
                     $stmt->bindParam(':status', $status);
                     $stmt->bindParam(':id', $matchId);
                     $stmt->execute();
+                    if ($estadio > 0) {
+                        $estadiosImportados[$estadio] = true;
+                    }
                     $successCount++;
                 } else {
                     // INSERT
@@ -188,6 +192,9 @@ if (isset($_FILES['planilha_excel']) && !empty($_FILES['planilha_excel'])) {
                     $stmt->bindParam(':status', $status);
                     $stmt->bindParam(':dono', $dono);
                     $stmt->execute();
+                    if ($estadio > 0) {
+                        $estadiosImportados[$estadio] = true;
+                    }
                     $successCount++;
                 }
                 
@@ -199,6 +206,24 @@ if (isset($_FILES['planilha_excel']) && !empty($_FILES['planilha_excel'])) {
                 echo json_encode(['success' => false, 'error' => "Erro na validação da planilha:\n" . implode("\n", $errors)]);
             } else {
                 $db->commit();
+                if (!empty($estadiosImportados)) {
+                    try {
+                        $db3Path = $_SERVER['DOCUMENT_ROOT'] . "/competicoes/databases/" . $idCompeticao . "-database.db3";
+                        if (file_exists($db3Path)) {
+                            require_once $_SERVER['DOCUMENT_ROOT'] . "/config/sqliteDatabase.php";
+                            require_once $_SERVER['DOCUMENT_ROOT'] . "/competicoes/hexacolor/simulador_helper.php";
+                            $liteDbSync = new SQLiteDatabase();
+                            $liteDbSync->fileName = $db3Path;
+                            $sdbSync = $liteDbSync->getConnection();
+                            if ($sdbSync) {
+                                foreach (array_keys($estadiosImportados) as $estIdImp) {
+                                    sincronizarEstadioDoMariaDBParaSQLite($db, $sdbSync, (int)$estIdImp);
+                                }
+                                $sdbSync = null;
+                            }
+                        }
+                    } catch (\Throwable $e) {}
+                }
                 echo json_encode(['success' => true, 'message' => "Tabela importada com sucesso! {$successCount} partidas processadas."]);
             }
             

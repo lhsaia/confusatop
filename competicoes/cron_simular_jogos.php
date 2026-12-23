@@ -391,6 +391,21 @@ foreach ($partidas as $matchInfo) {
         $stmtEstCheck->execute();
         if ($stmtEstCheck->fetch()) {
             $estadioValido = true;
+        } elseif ($idEstadio > 0 && function_exists('sincronizarEstadioDoMariaDBParaSQLite')) {
+            if (sincronizarEstadioDoMariaDBParaSQLite($db, $ldb, $idEstadio)) {
+                $estadioValido = true;
+                cron_log("   [SYNC ESTÁDIO] Partida #{$idPartida}: Estádio #{$idEstadio} sincronizado do MariaDB para o SQLite da competição.");
+                try {
+                    $srcLiteDb = new SQLiteDatabase();
+                    $srcLiteDb->fileName = $sourceDbPath;
+                    $srcSdb = $srcLiteDb->getConnection();
+                    if ($srcSdb) {
+                        sincronizarEstadioDoMariaDBParaSQLite($db, $srcSdb, $idEstadio);
+                        $srcSdb = null;
+                    }
+                    $srcLiteDb = null;
+                } catch (\Throwable $e) {}
+            }
         }
     }
 

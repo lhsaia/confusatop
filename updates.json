@@ -9,6 +9,17 @@
   },
     "days": [
     {
+      "id": "day_23_12_2026",
+      "date": "23/12/2026",
+      "items": [
+        {
+          "badge": "bugfix",
+          "title": "Respeito aos estádios escolhidos nos jogos",
+          "desc": "Garantido que estádios escolhidos manualmente na Lista de Jogos ou importados sejam sempre sincronizados e respeitados na simulação, mesmo após salvar opções ou preencher slots, além de tornar mais clara a opção de inclusão automática dos estádios dos mandantes."
+        }
+      ]
+    },
+    {
       "id": "day_22_12_2026",
       "date": "22/12/2026",
       "items": [

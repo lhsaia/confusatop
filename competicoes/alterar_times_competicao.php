@@ -229,13 +229,19 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
 
 					}
 
-					//buscar estadio e adicionar na query
+					$compOptSingle = $competicao->getOptions($idCompeticao);
+					$incluirEstadioClube = !isset($compOptSingle['estadios_times']) || intval($compOptSingle['estadios_times']) === 1;
+
+					//buscar estadio e adicionar na query apenas se estadios_times estiver habilitado
+					if ($incluirEstadioClube) {
 					$stmt = $estadio->exportacao(null, $timePortal);
 
 					while ($row = $stmt->fetch(PDO::FETCH_ASSOC)){
 						$nomeEstadio = html_entity_decode((string)($row['Nome'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 						$nomeEstadio = str_replace("'", "''", $nomeEstadio);
 						$megaQuery .= "INSERT OR REPLACE INTO estadio (ID, Nome, Capacidade, Clima, Altitude, Caldeirao) VALUES ('{$row['ID']}', '{$nomeEstadio}', '{$row['Capacidade']}', '{$row['Clima']}', '{$row['Altitude']}', '{$row['Caldeirao']}'); ";
+
+					}
 
 					}
 
@@ -449,6 +455,9 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
 			$estadioObj = new Estadio($db);
 			$novoClimaObj = new Clima($db);
 
+			$compOptBulk = $competicao->getOptions($idCompeticao);
+			$incluirEstadioClubeBulk = !isset($compOptBulk['estadios_times']) || intval($compOptBulk['estadios_times']) === 1;
+
 			$megaQuery = "BEGIN TRANSACTION; ";
 			$vagasParaAtualizarPortal = [];
 
@@ -530,12 +539,14 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true){
 					}
 				}
 
-				// Estádio
-				$stmt = $estadioObj->exportacao(null, $timePortal);
-				while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-					$nomeEstadio = html_entity_decode((string)($row['Nome'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-					$nomeEstadio = str_replace("'", "''", $nomeEstadio);
-					$megaQuery .= "INSERT OR REPLACE INTO estadio (ID, Nome, Capacidade, Clima, Altitude, Caldeirao) VALUES ('{$row['ID']}', '{$nomeEstadio}', '{$row['Capacidade']}', '{$row['Clima']}', '{$row['Altitude']}', '{$row['Caldeirao']}'); ";
+				// Estádio (apenas se estadios_times estiver habilitado)
+				if ($incluirEstadioClubeBulk) {
+					$stmt = $estadioObj->exportacao(null, $timePortal);
+					while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+						$nomeEstadio = html_entity_decode((string)($row['Nome'] ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+						$nomeEstadio = str_replace("'", "''", $nomeEstadio);
+						$megaQuery .= "INSERT OR REPLACE INTO estadio (ID, Nome, Capacidade, Clima, Altitude, Caldeirao) VALUES ('{$row['ID']}', '{$nomeEstadio}', '{$row['Capacidade']}', '{$row['Clima']}', '{$row['Altitude']}', '{$row['Caldeirao']}'); ";
+					}
 				}
 
 				// Clima

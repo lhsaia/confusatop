@@ -150,6 +150,22 @@
 		}
 	}
 
+	if (!$estadioValido && $idEstadio > 0 && function_exists('sincronizarEstadioDoMariaDBParaSQLite')) {
+		if (sincronizarEstadioDoMariaDBParaSQLite($db, $ldb, $idEstadio)) {
+			$estadioValido = true;
+			try {
+				$srcLiteDb = new SQLiteDatabase();
+				$srcLiteDb->fileName = $sourceDbPath;
+				$srcSdb = $srcLiteDb->getConnection();
+				if ($srcSdb) {
+					sincronizarEstadioDoMariaDBParaSQLite($db, $srcSdb, $idEstadio);
+					$srcSdb = null;
+				}
+				$srcLiteDb = null;
+			} catch (\Throwable $e) {}
+		}
+	}
+
 	// Se o estádio não está definido ou não existe no SQLite, resolver automaticamente
 	if (!$estadioValido) {
 		// 1. Tentar obter o estádio do time mandante (timeA) no SQLite

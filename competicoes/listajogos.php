@@ -244,11 +244,30 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 	//query lista estádios
 	$stmt = $estadio->carregarListaEstadiosSqlite();
 	$listaEstadios = array();
+	$estadiosIdsPresentes = array();
 	while ($row = $stmt->fetch(PDO::FETCH_ASSOC)){
 		extract($row);
 		$addArray = array($ID, $Nome);
 		$listaEstadios[] = $addArray;
+		$estadiosIdsPresentes[(int)$ID] = true;
 	}
+
+	// Garantir que estádios já vinculados a jogos no MariaDB também apareçam na lista
+	try {
+		$stmtEstJogos = $db->prepare("SELECT DISTINCT e.ID, e.Nome
+		                              FROM jogos_clube j
+		                              INNER JOIN estadio e ON e.ID = j.estadio_id
+		                              WHERE j.competicao_id = :idComp AND j.simulador_interno = 1 AND j.estadio_id > 0");
+		$stmtEstJogos->bindValue(':idComp', (int)$idCompeticao, PDO::PARAM_INT);
+		$stmtEstJogos->execute();
+		while ($rEstJ = $stmtEstJogos->fetch(PDO::FETCH_ASSOC)) {
+			$eIdJ = (int)$rEstJ['ID'];
+			if (!isset($estadiosIdsPresentes[$eIdJ])) {
+				$listaEstadios[] = array($eIdJ, html_entity_decode((string)$rEstJ['Nome'], ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+				$estadiosIdsPresentes[$eIdJ] = true;
+			}
+		}
+	} catch (\Throwable $e) {}
 
 	// query lista de competições para espelhamento (Apertura / Clausura)
 	$listaOutrasCompeticoes = [];
