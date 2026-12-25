@@ -9,6 +9,17 @@
   },
     "days": [
     {
+      "id": "day_25_12_2026",
+      "date": "25/12/2026",
+      "items": [
+        {
+          "badge": "new",
+          "title": "Gestão de Status de Usuários (Admin)",
+          "desc": "Nova tela no painel administrativo para alterar usuários do período de teste para conta normal (ou reverter) diretamente pela interface, com busca e filtros."
+        }
+      ]
+    },
+    {
       "id": "day_23_12_2026",
       "date": "23/12/2026",
       "items": [

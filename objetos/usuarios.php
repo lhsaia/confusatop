@@ -394,5 +394,45 @@ class Usuario{
         return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
     }
 
+    public function listarUsuariosStatusTeste(): array {
+        $query = "SELECT u.id, u.nomeusuario, u.nome, u.email, u.admin_status, u.emTeste, u.avatar,
+                         COUNT(p.id) as total_paises,
+                         GROUP_CONCAT(p.nome ORDER BY p.nome ASC SEPARATOR ', ') as nomes_paises
+                  FROM " . $this->table_name . " u
+                  LEFT JOIN paises p ON p.dono = u.id AND p.ativo = 1
+                  GROUP BY u.id
+                  ORDER BY u.emTeste DESC, u.nome ASC";
+        $stmt = $this->conn->query($query);
+        return $stmt ? $stmt->fetchAll(PDO::FETCH_ASSOC) : [];
+    }
+
+    public function definirStatusTeste($userId, $emTeste): bool {
+        $userId = (int)$userId;
+        if ($userId <= 0) {
+            return false;
+        }
+        $emTeste = $emTeste ? 1 : 0;
+
+        $query = "UPDATE " . $this->table_name . " SET emTeste = ? WHERE id = ?";
+        $stmt = $this->conn->prepare($query);
+        $ok = $stmt->execute([$emTeste, $userId]);
+
+        if ($ok && $emTeste === 0) {
+            try {
+                $stmtToken = $this->conn->prepare("SELECT mcp_token FROM " . $this->table_name . " WHERE id = ? LIMIT 1");
+                $stmtToken->execute([$userId]);
+                $mcpToken = $stmtToken->fetchColumn();
+                if (empty($mcpToken)) {
+                    $newToken = bin2hex(random_bytes(16));
+                    $stmtUpdateToken = $this->conn->prepare("UPDATE " . $this->table_name . " SET mcp_token = ? WHERE id = ?");
+                    $stmtUpdateToken->execute([$newToken, $userId]);
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        return $ok;
+    }
+
 }
 ?>

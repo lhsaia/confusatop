@@ -62,6 +62,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['impersonate_user_id']
 $stmtUsers = $db->query("SELECT id, nomeusuario, nome, email FROM usuarios ORDER BY nome ASC");
 $listaUsuarios = $stmtUsers->fetchAll(PDO::FETCH_ASSOC);
 
+$totalEmTeste = 0;
+try {
+    $totalEmTeste = (int)$db->query("SELECT COUNT(*) FROM usuarios WHERE emTeste = 1")->fetchColumn();
+} catch (Throwable $e) {
+    $totalEmTeste = 0;
+}
+
 $page_title = "Painel do Administrador";
 $css_filename = "home_redesign";
 $css_login = 'login';
@@ -169,6 +176,23 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/elements/header.php';
                 Cadastre novos administradores ou membros diretamente, inserindo usuário, e-mail, nome real e fazendo a vinculação de países.
             </p>
             <span style="display: inline-block; margin-top: 16px; color: var(--admin-accent-emerald); font-weight: 600; font-size: 14px;">Criar novo usuário &rarr;</span>
+        </a>
+
+        <!-- Card 3.5: Status de Usuários (Teste / Normal) -->
+        <a href="/admin/status_usuarios.php" class="admin-card" style="border-top: 3px solid #f59e0b !important;">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap;">
+                <div style="display: flex; align-items: center; gap: 12px;">
+                    <span class="material-symbols-outlined" style="font-size: 32px; color: #f59e0b;">verified_user</span>
+                    <h2>Status de Usuários</h2>
+                </div>
+                <?php if ($totalEmTeste > 0): ?>
+                    <span class="admin-badge admin-badge-warning"><?php echo $totalEmTeste; ?> em teste</span>
+                <?php endif; ?>
+            </div>
+            <p>
+                Promova usuários em período de teste para conta normal (membro efetivo) ou ajuste o status de teste sem editar o banco de dados.
+            </p>
+            <span style="display: inline-block; margin-top: 16px; color: var(--admin-accent-amber); font-weight: 600; font-size: 14px;">Gerenciar status &rarr;</span>
         </a>
 
         <!-- Card 4: PoltronaScore Scraper -->

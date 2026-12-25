@@ -354,3 +354,197 @@
   font-weight: 500 !important;
 }
 
+/* ==========================================================================
+   Gestão de Status de Usuários (Período de Teste vs Normal)
+   ========================================================================== */
+.admin-btn {
+  width: auto !important;
+  max-width: fit-content;
+  flex-shrink: 0;
+}
+
+.admin-btn-sm {
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  width: auto !important;
+  max-width: fit-content;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.admin-btn-warning {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+  color: #fbbf24 !important;
+}
+
+.admin-btn-warning:hover {
+  background: rgba(245, 158, 11, 0.28) !important;
+  border-color: rgba(245, 158, 11, 0.55) !important;
+}
+
+.admin-toolbar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+  gap: 15px;
+}
+
+.admin-search-wrapper {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 380px;
+}
+
+.admin-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #94a3b8;
+  font-size: 18px !important;
+  pointer-events: none;
+}
+
+.admin-search-input {
+  padding-left: 36px !important;
+}
+
+.status-filter-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.status-filter-btn {
+  width: auto !important;
+  max-width: fit-content;
+  flex-shrink: 0;
+  background: rgba(15, 23, 42, 0.6) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #cbd5e1 !important;
+  padding: 7px 12px !important;
+  border-radius: 6px !important;
+  font-family: var(--admin-font-body) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  transition: all 0.2s ease !important;
+}
+
+.status-filter-btn:hover {
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: #f8fafc !important;
+}
+
+.status-filter-btn.active {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.45) !important;
+  color: #38bdf8 !important;
+}
+
+.status-filter-btn.filter-teste.active {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  color: #fbbf24 !important;
+}
+
+.status-filter-btn.filter-normal.active {
+  background: rgba(16, 185, 129, 0.16) !important;
+  border-color: rgba(16, 185, 129, 0.45) !important;
+  color: #34d399 !important;
+}
+
+.status-filter-count {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.admin-user-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: #38bdf8;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.admin-info-note {
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  color: #cbd5e1;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  line-height: 1.45;
+}
+
+.admin-toast {
+  position: fixed;
+  bottom: 30px;
+  right: 30px;
+  background: #0f172a;
+  border: 1px solid #38bdf8;
+  color: #f8fafc;
+  padding: 12px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  display: none;
+  align-items: center;
+  gap: 10px;
+  z-index: 9999;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.admin-toast.show {
+  display: flex;
+  opacity: 1;
+}
+
+.admin-toast.error {
+  border-color: #ef4444;
+}
+
+@media (max-width: 768px) {
+  .admin-dashboard-container {
+    margin: 70px 12px 30px 12px !important;
+    padding: 18px !important;
+  }
+
+  .admin-search-wrapper {
+    max-width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .status-filter-btn,
+  .admin-btn-sm,
+  .admin-btn {
+    width: auto !important;
+    max-width: fit-content;
+    flex-shrink: 0;
+  }
+}
+
