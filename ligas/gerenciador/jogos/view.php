@@ -37,6 +37,15 @@ if(!$results) {
     exit;
 }
 
+$resultadoLiberado = Jogo::resultadoLiberado($results);
+$isSimuladorInterno = !empty($results['simulador_interno']);
+$dataCompletaRef = !empty($results['data_completa']) ? $results['data_completa'] : ($results['data'] ?? '');
+$dtJogo = !empty($dataCompletaRef) ? strtotime($dataCompletaRef) : false;
+$currentUserId = isset($_SESSION['user_id']) ? (int)$_SESSION['user_id'] : 0;
+$isAdmin = (isset($_SESSION['admin_status']) && $_SESSION['admin_status'] == '1');
+$isOwner = ($currentUserId > 0 && isset($results['dono']) && (int)$results['dono'] === $currentUserId);
+$podeEditar = (isset($_SESSION['loggedin']) && $_SESSION['loggedin']) && $resultadoLiberado && (!$isSimuladorInterno || $isOwner || $isAdmin);
+
 ?>
 
 <div class="clubes-container">
@@ -48,7 +57,7 @@ if(!$results) {
                 <span>Voltar para Lista</span>
             </a>
 
-            <?php if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']): ?>
+            <?php if($podeEditar): ?>
                 <a href="editar.php?match_id=<?php echo $match_id; ?>" class="btn-clubes-primary">
                     <span class="material-symbols-outlined" style="font-size:1.1rem;">edit</span>
                     <span>Editar Partida</span>
@@ -70,13 +79,7 @@ if(!$results) {
             <div class="scoreboard-score-center">
                 <div class="scoreboard-score-text">
                     <?php 
-                        $statusJogo = isset($results['status']) ? (int)$results['status'] : 1;
-                        $dtJogo = !empty($results['data']) ? strtotime($results['data']) : time();
-                        $temPen = ($results['timeA_penaltis'] !== null && $results['timeA_penaltis'] !== '');
-                        $duracaoSegundos = $temPen ? (150 * 60) : (120 * 60);
-                        $jaTerminou = (time() >= ($dtJogo + $duracaoSegundos));
-
-                        if ($statusJogo === 0 || (!$jaTerminou && !empty($results['simulador_interno']))) {
+                        if (!$resultadoLiberado) {
                             echo "VS";
                         } else {
                             $gA = ($results['timeA_gols'] !== null) ? (int)$results['timeA_gols'] : 0;
@@ -85,7 +88,7 @@ if(!$results) {
                         }
                     ?>
                 </div>
-                <?php if($statusJogo === 1 && ($jaTerminou || empty($results['simulador_interno'])) && $results['timeA_penaltis'] !== null && $results['timeB_penaltis'] !== null && ($results['timeA_penaltis'] != '' || $results['timeB_penaltis'] != '')): ?>
+                <?php if($resultadoLiberado && (($results['timeA_penaltis'] !== null && $results['timeA_penaltis'] !== '') || ($results['timeB_penaltis'] !== null && $results['timeB_penaltis'] !== ''))): ?>
                     <span class="scoreboard-penalty">Pênaltis: <?php echo (int)$results['timeA_penaltis']; ?> × <?php echo (int)$results['timeB_penaltis']; ?></span>
                 <?php endif; ?>
             </div>
@@ -151,6 +154,7 @@ if(!$results) {
             <?php endif; ?>
         </div>
 
+        <?php if ($resultadoLiberado): ?>
         <!-- Linha do Tempo de Eventos -->
         <div class="match-events-box">
             <h4 class="events-box-title">
@@ -350,7 +354,7 @@ if(!$results) {
 
         <?php
         // Extrair e renderizar Disputa de Pênaltis (se houver)
-        $temPenaltis = ($statusJogo === 1 && ($jaTerminou || empty($results['simulador_interno'])) && $results['timeA_penaltis'] !== null && $results['timeB_penaltis'] !== null && ($results['timeA_penaltis'] !== '' || $results['timeB_penaltis'] !== ''));
+        $temPenaltis = ($resultadoLiberado && (($results['timeA_penaltis'] !== null && $results['timeA_penaltis'] !== '') || ($results['timeB_penaltis'] !== null && $results['timeB_penaltis'] !== '')));
         
         $cobrancasA = [];
         $cobrancasB = [];
@@ -743,6 +747,19 @@ if(!$results) {
                 </div>
                 <?php endforeach; ?>
         </div>
+        <?php else: ?>
+        <div class="match-events-box" style="text-align:center; padding:2.5rem 1.5rem;">
+            <span class="material-symbols-outlined" style="font-size:2.5rem; color:#0284c7; margin-bottom:10px;">schedule</span>
+            <h4 style="font-family:'Outfit', sans-serif; font-weight:700; color:#0f172a; margin-bottom:8px;">Partida ainda não encerrada</h4>
+            <p style="color:#64748b; margin:0; font-size:0.95rem;">
+                <?php if ($dtJogo !== false): ?>
+                    <?php $dataHoraFmt = (date('H:i', $dtJogo) !== '00:00') ? date("d/m/Y \à\s H:i", $dtJogo) : date("d/m/Y", $dtJogo); ?>
+                    Prevista para <strong><?php echo $dataHoraFmt; ?></strong>.
+                <?php endif; ?>
+                Placar, eventos, pênaltis e escalações serão liberados após o término do jogo.
+            </p>
+        </div>
+        <?php endif; ?>
 
     </div>
 </div>

@@ -50,6 +50,32 @@ class Jogo{
         }
     }
 
+    public static function resultadoLiberado(array $match): bool {
+        $status = (isset($match['status']) && $match['status'] !== null && $match['status'] !== '') ? (int)$match['status'] : 1;
+        if ($status === 0) {
+            return false;
+        }
+
+        $isSimuladorInterno = !empty($match['simulador_interno']);
+        if ($isSimuladorInterno) {
+            $dataRef = !empty($match['data_completa']) ? $match['data_completa'] : ($match['data'] ?? '');
+            if (empty($dataRef)) {
+                return false;
+            }
+            $matchTs = strtotime($dataRef);
+            if ($matchTs === false) {
+                return false;
+            }
+            $penA = $match['timeA_penaltis'] ?? ($match['timeApenaltis'] ?? null);
+            $penB = $match['timeB_penaltis'] ?? ($match['timeBpenaltis'] ?? null);
+            $temPen = ($penA !== null && $penA !== '') || ($penB !== null && $penB !== '');
+            $duracaoSegundos = $temPen ? (150 * 60) : (120 * 60);
+            return (time() >= ($matchTs + $duracaoSegundos));
+        }
+
+        return true;
+    }
+
      // inserir jogo
     function inserir(){
 
@@ -544,8 +570,23 @@ class Jogo{
                 j.competicao_id = cc.id AND (j.simulador_interno = 0 OR j.simulador_interno IS NULL) AND j.competicao_tipo = 1
             WHERE
                 COALESCE(cA.Nome, j.timeA_nome) LIKE ?
-                OR j.timeA_gols LIKE ?
-                OR j.timeB_gols LIKE ?
+                OR (
+                    (j.status = 1 OR j.status IS NULL)
+                    AND (
+                        j.simulador_interno = 0
+                        OR j.simulador_interno IS NULL
+                        OR NOW() >= DATE_ADD(
+                            j.data,
+                            INTERVAL IF(
+                                NULLIF(CAST(j.timeA_penaltis AS CHAR), '') IS NOT NULL
+                                OR NULLIF(CAST(j.timeB_penaltis AS CHAR), '') IS NOT NULL,
+                                150,
+                                120
+                            ) MINUTE
+                        )
+                    )
+                    AND (j.timeA_gols LIKE ? OR j.timeB_gols LIKE ?)
+                )
                 OR COALESCE(cB.Nome, j.timeB_nome) LIKE ?
                 OR EXISTS (SELECT 1 FROM clube_historico chA WHERE chA.clube_id = j.timeA_id AND chA.nome LIKE ?)
                 OR EXISTS (SELECT 1 FROM clube_historico chB WHERE chB.clube_id = j.timeB_id AND chB.nome LIKE ?)
@@ -661,6 +702,7 @@ class Jogo{
                     j.timeA_penaltis, 
                     j.timeB_penaltis, 
                     DATE_FORMAT(j.data, '%Y-%m-%d') as data, 
+                    j.data as data_completa,
                     COALESCE(cl.nome, li.nome, cc.nome) as competition_name, 
                     j.fase as phase 
                 FROM jogos_clube j 

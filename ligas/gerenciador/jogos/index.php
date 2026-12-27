@@ -99,23 +99,9 @@ $(document).ready(function($){
                 var pen = '-';
                 if(index>=(from_result_num-1) && index<=(from_result_num+results_per_page-2)){
 
-                var statusJogo = (val['status'] !== undefined && val['status'] !== null) ? parseInt(val['status']) : 1;
-                var isSimuladorInterno = (val['simulador_interno'] == 1 || val['simulador_interno'] == '1');
-
-                var liberado = true;
-                if (isSimuladorInterno) {
-                    if (statusJogo === 0) {
-                        liberado = false;
-                    } else if (val['data']) {
-                        var matchTime = new Date(val['data'].replace(' ', 'T')).getTime();
-                        var duracaoMs = (val['timeApenaltis'] !== null && val['timeApenaltis'] !== "") ? (150 * 60 * 1000) : (120 * 60 * 1000);
-                        if (Date.now() < (matchTime + duracaoMs)) {
-                            liberado = false;
-                        }
-                    }
-                } else if (statusJogo === 0) {
-                    liberado = false;
-                }
+                var liberado = (val['liberado'] !== undefined && val['liberado'] !== null)
+                    ? (val['liberado'] == 1 || val['liberado'] === true)
+                    : (parseInt(val['status']) !== 0);
 
                 var golsA = '-';
                 var golsB = '-';
@@ -234,8 +220,10 @@ $(document).ready(function($){
              var valB = b[prop];
              
              if(prop.includes('gols') || prop.includes('pontos') || prop.includes('penaltis')) {
-                 valA = parseInt(valA) || 0;
-                 valB = parseInt(valB) || 0;
+                 valA = (valA === null || valA === undefined || valA === '') ? -1 : parseInt(valA, 10);
+                 valB = (valB === null || valB === undefined || valB === '') ? -1 : parseInt(valB, 10);
+                 if (isNaN(valA)) valA = -1;
+                 if (isNaN(valB)) valB = -1;
              }
 
              if (((valA < valB) && (!asc)) || ((valA > valB) && (asc))) return 1;

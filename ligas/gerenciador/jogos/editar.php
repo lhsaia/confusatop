@@ -23,6 +23,25 @@ $lineup = [];
 
 if($match_id > 0) {
     $match_info = $jogo->getSingleMatchInfo($match_id);
+    if ($match_info && !Jogo::resultadoLiberado($match_info)) {
+        ?>
+        <div class="clubes-container">
+            <div class="clubes-card" style="text-align:center; padding:3rem;">
+                <span class="material-symbols-outlined" style="font-size:3rem; color:#0284c7; margin-bottom:12px;">schedule</span>
+                <h3 style="font-family:'Outfit', sans-serif; font-weight:700; color:#0f172a; margin-bottom:10px;">Partida ainda não realizada</h3>
+                <p style="color:#64748b; max-width:520px; margin:0 auto 24px;">
+                    Os dados desta partida (placar, eventos, pênaltis e escalações) ficam protegidos contra spoilers até o término do jogo.
+                </p>
+                <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+                    <a href="view.php?match_id=<?php echo $match_id; ?>" class="btn-clubes-primary">Voltar para Detalhes</a>
+                    <a href="index.php" class="btn-clubes-secondary">Voltar para Lista</a>
+                </div>
+            </div>
+        </div>
+        <?php
+        include_once($_SERVER['DOCUMENT_ROOT']."/elements/footer.php");
+        exit;
+    }
     if($match_info) {
         $stmtEvents = $db->prepare("SELECT * FROM jogos_clube_eventos WHERE id_jogo = ? ORDER BY tempo ASC, minutos ASC");
         $stmtEvents->execute([$match_id]);

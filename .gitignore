@@ -113,3 +113,4 @@ octamotor/config/database.php
 /images/bandeiras
 octamotor/classes/db_name.php
 *.json
+_quarentena_midia/

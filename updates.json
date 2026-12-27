@@ -9,9 +9,35 @@
   },
     "days": [
     {
+      "id": "day_27_12_2026",
+      "date": "27/12/2026",
+      "items": [
+        {
+          "badge": "security",
+          "title": "Proteção CSRF nas Exclusões de Cadastros",
+          "desc": "Adicionada validação de token CSRF por sessão nos endpoints de exclusão de jogadores, técnicos, clubes, estádios e climas."
+        },
+        {
+          "badge": "new",
+          "title": "Exclusão Segura de Estádios, Climas e Travas Reforçadas",
+          "desc": "Habilitada a exclusão segura de estádios e climas com verificação de dependências, adicionadas travas de jogos, gols e estatísticas para jogadores e técnicos, log de auditoria com snapshot antes da exclusão e centralização dos botões de exclusão exclusivamente nas telas de Meus Cadastros."
+        },
+        {
+          "badge": "new",
+          "title": "Auditoria de Mídia Órfã e Quarentena",
+          "desc": "Adicionado painel administrativo e utilitário CLI para auditar imagens não utilizadas no Futebol e Octamotor (considerando MySQL, histórico de clubes e bancos SQLite das competições), mover em lotes pequenos para quarentena reversível com filtro de idade, restaurar em um clique e excluir definitivamente com segurança."
+        }
+      ]
+    },
+    {
       "id": "day_25_12_2026",
       "date": "25/12/2026",
       "items": [
+        {
+          "badge": "bugfix",
+          "title": "Proteção contra spoilers nos Jogos de Clubes",
+          "desc": "Corrigido o vazamento de placares, eventos, pênaltis e escalações de partidas pré-simuladas antes do horário de realização na tela de Jogos de Clubes."
+        },
         {
           "badge": "new",
           "title": "Gestão de Status de Usuários (Admin)",
