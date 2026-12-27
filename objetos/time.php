@@ -2373,17 +2373,43 @@ function readExtraInfo($id){
             return ['pode' => false, 'motivo' => 'O clube possui atletas com vínculo ou empréstimo ativo com outros clubes.'];
         }
 
+        // 8. Verificar propostas/transferências pendentes de jogadores
+        $stmtTransfPend = $this->conn->prepare("SELECT COUNT(*) FROM transferencias WHERE (clubeOrigem = ? OR clubeDestino = ?) AND status_execucao = 0");
+        $stmtTransfPend->execute([$idClube, $idClube]);
+        if((int)$stmtTransfPend->fetchColumn() > 0){
+            return ['pode' => false, 'motivo' => 'O clube possui propostas ou transferências de jogadores pendentes no mercado.'];
+        }
+
+        // 9. Verificar propostas/transferências pendentes de técnicos
+        $stmtTransfTecPend = $this->conn->prepare("SELECT COUNT(*) FROM transferencias_tecnico WHERE (clubeOrigem = ? OR clubeDestino = ?) AND status_execucao = 0");
+        $stmtTransfTecPend->execute([$idClube, $idClube]);
+        if((int)$stmtTransfTecPend->fetchColumn() > 0){
+            return ['pode' => false, 'motivo' => 'O clube possui propostas ou negociações de técnicos pendentes no mercado.'];
+        }
+
         return ['pode' => true, 'motivo' => ''];
     }
 
-    function apagar($idClube){
+    function apagar($idClube, $userId = 0, $username = ''){
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+
         $idClube = (int)$idClube;
         if($idClube <= 0){
             return false;
         }
 
+        ensureLogExclusoesTable($this->conn);
+
+        $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+        $stmtSnap->execute([$idClube]);
+        $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
+
         try {
             $this->conn->beginTransaction();
+
+            if($rowSnap){
+                registrarExclusaoAudit($this->conn, 'clube', $idClube, $rowSnap['Nome'] ?? '', $rowSnap, $userId, $username);
+            }
 
             // 1. Limpar contratos de jogadores vinculados a este clube
             $stmtCj = $this->conn->prepare("DELETE FROM contratos_jogador WHERE clube = ?");

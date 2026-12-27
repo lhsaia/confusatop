@@ -307,13 +307,6 @@ $perc_estrangeiros = $total_rows > 0 ? number_format(($estrangeiros / $total_row
                     <span>Identidade / Rebrand</span>
                 </a>
             <?php endif; ?>
-            <?php if(!empty($_SESSION['impersonated'])): ?>
-                <!-- Botão Apagar Clube (Admin) -->
-                <a href="javascript:void(0)" id="btn-apagar-clube-admin" class="btn-apagar-clube" title="Apagar clube permanentemente (Admin)">
-                    <span class="material-symbols-outlined" style="font-size: 1.1rem;">delete_forever</span>
-                    <span>Apagar Clube</span>
-                </a>
-            <?php endif; ?>
         </div>
     </div>
     
@@ -488,10 +481,6 @@ if ($totalTecnicos > 0) {
             } else {
                 $tecOptions .= "<a id='desTec".$rowTec['ID']."' title='Desconvocar técnico' class='clickable desconvocarTecnico'><span class='material-symbols-outlined inlineButton vermelho'>travel</span></a>";
             }
-
-            if(!empty($_SESSION['impersonated'])){
-                $tecOptions .= "<a id='delTec".$rowTec['ID']."' title='Apagar técnico permanentemente (Admin)' class='clickable apagar-tecnico-admin' style='margin-right: 8px;'><span class='material-symbols-outlined inlineButton vermelho'>delete</span></a>";
-            }
         }
 
 
@@ -633,10 +622,6 @@ $agora = date('Y-m-d');
                         }
                     } else {
                         $optionsString .= "<a id='desc".$idJogador."' title='Desconvocar jogador' class='clickable desconvocar'><span class='material-symbols-outlined inlineButton vermelho'>travel</span></a>";
-                    }
-
-                    if(!empty($_SESSION['impersonated'])){
-                        $optionsString .= "<a id='del".$idJogador."' title='Apagar jogador permanentemente (Admin)' class='clickable apagar-jogador-admin' style='margin-right: 8px;'><span class='material-symbols-outlined inlineButton vermelho'>delete</span></a>";
                     }
 
                     $optionsString .= "</span></td>";
@@ -2219,105 +2204,6 @@ $(document).on("click", '.demitir', function(event){
 
 });
 
-$(document).on("click", '.apagar-jogador-admin', function(event){
-    event.preventDefault();
-    var tbl_row = $(this).closest('tr');
-    var idJogador = tbl_row.prop('id');
-    var idTime = $('#quadro-container').prop('class');
-    var nomeJogador = tbl_row.find('.nomeEditavel').text().trim();
-
-    if(window.confirm("ATENÇÃO (Ação Admin): Deseja realmente APAGAR o jogador '" + nomeJogador + "' permanentemente? O jogador só poderá ser apagado se seu único contrato e histórico forem exclusivamente com este clube.")){
-        $.ajax({
-            type: 'POST',
-            url: '/jogadores/apagar_jogador.php',
-            data: { 
-                jogadorId: idJogador,
-                idTime: idTime
-            },
-            dataType: 'json'
-        })
-        .done(function(data){
-            if(data.success){
-                showToast('Jogador apagado com sucesso!', 'success');
-                reloadPageContent();
-            } else {
-                showToast('Erro: ' + (data.error || 'Falha ao apagar jogador'), 'error');
-                $('#errorbox').html('<div class="alert alert-danger">Erro ao apagar jogador: ' + (data.error || 'Falha ao apagar jogador') + '</div>');
-            }
-        })
-        .fail(function(jqXHR, textStatus, errorThrown){
-            showToast('Erro de conexão', 'error');
-            $('#errorbox').html('<div class="alert alert-danger">Erro de conexão: ' + errorThrown + '</div>');
-        });
-    }
-});
-
-$(document).on("click", '.apagar-tecnico-admin', function(event){
-    event.preventDefault();
-    var tbl_row = $(this).closest('tr');
-    var idTecnico = tbl_row.prop('id').replace(/\D/g, "");
-    var idTime = $('#quadro-container').prop('class');
-    var nomeTecnico = tbl_row.find('.nomeEditavel').text().trim();
-
-    if(window.confirm("ATENÇÃO (Ação Admin): Deseja realmente APAGAR o técnico '" + nomeTecnico + "' permanentemente? O técnico só poderá ser apagado se seu histórico for exclusivo com este clube.")){
-        $.ajax({
-            type: 'POST',
-            url: '/tecnicos/apagar_tecnico.php',
-            data: { 
-                tecnicoId: idTecnico,
-                idTime: idTime
-            },
-            dataType: 'json'
-        })
-        .done(function(data){
-            if(data.success){
-                showToast('Técnico apagado com sucesso!', 'success');
-                reloadPageContent();
-            } else {
-                showToast('Erro: ' + (data.error || 'Falha ao apagar técnico'), 'error');
-                $('#errorbox').html('<div class="alert alert-danger">Erro ao apagar técnico: ' + (data.error || 'Falha ao apagar técnico') + '</div>');
-            }
-        })
-        .fail(function(jqXHR, textStatus, errorThrown){
-            showToast('Erro de conexão', 'error');
-            $('#errorbox').html('<div class="alert alert-danger">Erro de conexão: ' + errorThrown + '</div>');
-        });
-    }
-});
-
-$(document).on("click", '#btn-apagar-clube-admin', function(event){
-    event.preventDefault();
-    var idTime = $('#quadro-container').prop('class');
-    var nomeClube = $('.team-header-title-container h2').text().trim();
-
-    if(window.confirm("ATENÇÃO CRÍTICA (Ação Admin):\n\nDeseja realmente APAGAR o clube '" + nomeClube + "' permanentemente do sistema?\n\nEsta ação não poderá ser desfeita e só é permitida se o clube não possuir partidas em competições, inscrições ativas ou histórico de transferências concluídas no mercado.")){
-        $.ajax({
-            type: 'POST',
-            url: '/times/apagar_time.php',
-            data: { 
-                timeId: idTime
-            },
-            dataType: 'json'
-        })
-        .done(function(data){
-            if(data.success){
-                showToast('Clube apagado com sucesso!', 'success');
-                setTimeout(function(){
-                    window.location.href = data.redirect || '/usuario/meustimes.php';
-                }, 1000);
-            } else {
-                showToast('Erro: ' + (data.error || 'Falha ao apagar clube'), 'error');
-                $('#errorbox').html('<div class="alert alert-danger"><b>Não foi possível apagar o clube:</b> ' + (data.error || 'Falha ao apagar clube') + '</div>');
-                window.scrollTo(0, 0);
-            }
-        })
-        .fail(function(jqXHR, textStatus, errorThrown){
-            showToast('Erro de conexão', 'error');
-            $('#errorbox').html('<div class="alert alert-danger">Erro de conexão ao apagar clube: ' + errorThrown + '</div>');
-            window.scrollTo(0, 0);
-        });
-    }
-});
 
 $(document).on("click", '.demitirTecnico', function(event){
     event.preventDefault();
@@ -2699,7 +2585,6 @@ if(isDonoJogador && !isDonoTime){
         tbl_row.find(".disponibilizar").show();
         tbl_row.find(".demitir").show();
         tbl_row.find(".proposta").show();
-        tbl_row.find(".apagar-jogador-admin").show();
         tbl_row.find('.posicoesAtuais').show();
         tbl_row.find('.comboPosicoes').hide();
         tbl_row.find('.valorEditavel').attr('contenteditable', 'false').removeClass('editavel');

@@ -133,19 +133,99 @@ class Estadio{
     return $num;
     }
 
-    //apagar jogador
-    // - se o jogador tiver em time ou transferencias, não apaga
-    function apagar($idApagar){
-        // $idApagar = htmlspecialchars(strip_tags($idApagar));
-        // $query = "DELETE FROM " . $this->table_name . " WHERE id = ?";
-        // $stmt = $this->conn->prepare( $query );
-        // $stmt->bindParam(1, $idApagar);
-        // if($stmt->execute()){
-        //     return true;
-        // } else {
-        //     return false;
-        // }
+    function verificarDono($idEstadio){
+        $idEstadio = (int)$idEstadio;
+        $query = "SELECT p.dono FROM " . $this->table_name . " e INNER JOIN paises p ON e.Pais = p.id WHERE e.ID = ? LIMIT 1";
+        $stmt = $this->conn->prepare($query);
+        $stmt->execute([$idEstadio]);
+        return (int)$stmt->fetchColumn();
+    }
 
+    function possivelApagar($idEstadio){
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+
+        $idEstadio = (int)$idEstadio;
+        if($idEstadio <= 0){
+            return ['pode' => false, 'motivo' => 'ID de estádio inválido.'];
+        }
+
+        try {
+            $stmtEst = $this->conn->prepare("SELECT ID, Nome FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+            $stmtEst->execute([$idEstadio]);
+            $estRow = $stmtEst->fetch(PDO::FETCH_ASSOC);
+            if(!$estRow){
+                return ['pode' => false, 'motivo' => 'Estádio não encontrado.'];
+            }
+            $nomeEstadio = trim((string)($estRow['Nome'] ?? ''));
+
+            // 1. Verificar clubes associados
+            $stmtClube = $this->conn->prepare("SELECT COUNT(*) FROM clube WHERE Estadio = ?");
+            $stmtClube->execute([$idEstadio]);
+            if((int)$stmtClube->fetchColumn() > 0){
+                return ['pode' => false, 'motivo' => 'O estádio está associado a um ou mais clubes.'];
+            }
+
+            // 2. Verificar histórico de identidade de clubes
+            if(tabelaExisteNoBanco($this->conn, 'clube_historico')){
+                $stmtHist = $this->conn->prepare("SELECT COUNT(*) FROM clube_historico WHERE estadio_id = ?");
+                $stmtHist->execute([$idEstadio]);
+                if((int)$stmtHist->fetchColumn() > 0){
+                    return ['pode' => false, 'motivo' => 'O estádio consta no histórico de identidade de um ou mais clubes.'];
+                }
+            }
+
+            // 3. Verificar partidas de competições de clubes
+            if(tabelaExisteNoBanco($this->conn, 'jogos_clube')){
+                $stmtJc = $this->conn->prepare("SELECT COUNT(*) FROM jogos_clube WHERE estadio_id = ?");
+                $stmtJc->execute([$idEstadio]);
+                if((int)$stmtJc->fetchColumn() > 0){
+                    return ['pode' => false, 'motivo' => 'O estádio possui partidas cadastradas em competições de clubes.'];
+                }
+            }
+
+            // 4. Verificar partidas de seleções
+            if(tabelaExisteNoBanco($this->conn, 'jogos')){
+                if($nomeEstadio !== ''){
+                    $stmtJog = $this->conn->prepare("SELECT COUNT(*) FROM jogos WHERE estadio = ? OR estadio = ?");
+                    $stmtJog->execute([(string)$idEstadio, $nomeEstadio]);
+                } else {
+                    $stmtJog = $this->conn->prepare("SELECT COUNT(*) FROM jogos WHERE estadio = ?");
+                    $stmtJog->execute([(string)$idEstadio]);
+                }
+                if((int)$stmtJog->fetchColumn() > 0){
+                    return ['pode' => false, 'motivo' => 'O estádio possui partidas de seleções registradas.'];
+                }
+            }
+
+            return ['pode' => true, 'motivo' => ''];
+        } catch (Exception $e) {
+            error_log("Erro ao verificar travas do estadio {$idEstadio}: " . $e->getMessage());
+            return ['pode' => false, 'motivo' => 'Não foi possível validar as dependências do estádio com segurança.'];
+        }
+    }
+
+    //apagar estádio com log de auditoria
+    function apagar($idApagar, $userId = 0, $username = ''){
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+
+        $idApagar = (int)$idApagar;
+        if($idApagar <= 0){
+            return false;
+        }
+
+        ensureLogExclusoesTable($this->conn);
+
+        $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+        $stmtSnap->execute([$idApagar]);
+        $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
+
+        if($rowSnap){
+            registrarExclusaoAudit($this->conn, 'estadio', $idApagar, $rowSnap['Nome'] ?? '', $rowSnap, $userId, $username);
+        }
+
+        $query = "DELETE FROM " . $this->table_name . " WHERE ID = ?";
+        $stmt = $this->conn->prepare($query);
+        return $stmt->execute([$idApagar]);
     }
 
     //alterar estádio

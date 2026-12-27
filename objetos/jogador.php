@@ -3938,29 +3938,83 @@ return $stmt;
 
             }
 
-            function possivelApagar($idJogador){
-                $idJogador = htmlspecialchars(strip_tags($idJogador));
+            function verificarImpedimentosPartidasEstatisticas($idJogador){
+                require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
 
-                $query = "SELECT jogador FROM contratos_jogador WHERE jogador = :jogador LIMIT 0,1;";
-                $stmt = $this->conn->prepare($query);
-                $stmt->bindParam(":jogador", $idJogador);
-                $stmt->execute();
-                $result = $stmt->fetchColumn();
-                if($result == $idJogador){
-                  return false;
-                } else {
-
-                  $new_query = "SELECT jogador FROM transferencias WHERE jogador = :jogador AND status_execucao = 1 AND (clubeOrigem * clubeDestino) <> 0 LIMIT 0,1;";
-                  $new_stmt = $this->conn->prepare($new_query);
-                  $new_stmt->bindParam(":jogador", $idJogador);
-                  $new_stmt->execute();
-                  $new_result = $new_stmt->fetchColumn();
-                  if($new_result == $idJogador){
-                    return false;
-                  } else {
-                    return true;
-                  }
+                $idJogador = (int)$idJogador;
+                if($idJogador <= 0){
+                    return ['pode' => false, 'motivo' => 'ID de jogador inválido.'];
                 }
+
+                $checagens = [
+                    ['jogos_clube_escalacao', 'id_jogador = ?', [$idJogador], 'O jogador possui participação/escalação em partidas de clubes.'],
+                    ['jogos_escalacao', 'id_jogador = ?', [$idJogador], 'O jogador possui participação/escalação em partidas de seleções.'],
+                    ['jogos_clube_eventos', 'id_jogador = ?', [$idJogador], 'O jogador possui gols, cartões ou eventos registrados em partidas de clubes.'],
+                    ['jogos_eventos', 'id_jogador = ?', [$idJogador], 'O jogador possui gols, cartões ou eventos registrados em partidas de seleções.'],
+                    ['competicao_eventos', 'id_jogador = ?', [$idJogador], 'O jogador possui estatísticas/eventos registrados em competições.'],
+                    ['competicao_suspensos', 'id_jogador = ?', [$idJogador], 'O jogador possui registros de suspensões ou lesões em competições.'],
+                    ['competicao_alteracoes_log', 'id_jogador_saiu = ? OR id_jogador_entrou = ?', [$idJogador, $idJogador], 'O jogador consta no histórico de alterações de elenco em competições.'],
+                    ['tecnico', 'id_jogador = ?', [$idJogador], 'O jogador está vinculado a um perfil de técnico (desvincule antes de excluir).'],
+                ];
+
+                try {
+                    foreach ($checagens as $chk) {
+                        list($tbl, $where, $params, $motivo) = $chk;
+                        if (!tabelaExisteNoBanco($this->conn, $tbl)) {
+                            continue;
+                        }
+                        $stmt = $this->conn->prepare("SELECT COUNT(*) FROM {$tbl} WHERE {$where}");
+                        $stmt->execute($params);
+                        if ((int)$stmt->fetchColumn() > 0) {
+                            return ['pode' => false, 'motivo' => $motivo];
+                        }
+                    }
+                    return ['pode' => true, 'motivo' => ''];
+                } catch (Exception $e) {
+                    error_log("Erro ao verificar estatisticas/partidas do jogador {$idJogador}: " . $e->getMessage());
+                    return ['pode' => false, 'motivo' => 'Não foi possível validar o histórico de partidas e estatísticas do jogador com segurança.'];
+                }
+            }
+
+            function possivelApagarDetalhado($idJogador){
+                $idJogador = (int)$idJogador;
+                if($idJogador <= 0){
+                    return ['pode' => false, 'motivo' => 'ID de jogador inválido.'];
+                }
+
+                try {
+                    // 1. Contrato ou vínculo com clube/seleção
+                    $stmtC = $this->conn->prepare("SELECT COUNT(*) FROM contratos_jogador WHERE jogador = ?");
+                    $stmtC->execute([$idJogador]);
+                    if((int)$stmtC->fetchColumn() > 0){
+                        return ['pode' => false, 'motivo' => 'O jogador possui contrato ativo ou vínculo em clube/seleção.'];
+                    }
+
+                    // 2. Transferências executadas entre clubes
+                    $stmtTe = $this->conn->prepare("SELECT COUNT(*) FROM transferencias WHERE jogador = ? AND status_execucao = 1 AND (clubeOrigem * clubeDestino) <> 0");
+                    $stmtTe->execute([$idJogador]);
+                    if((int)$stmtTe->fetchColumn() > 0){
+                        return ['pode' => false, 'motivo' => 'O jogador já possui transferência executada entre clubes.'];
+                    }
+
+                    // 3. Propostas/transferências pendentes no mercado
+                    $stmtTp = $this->conn->prepare("SELECT COUNT(*) FROM transferencias WHERE jogador = ? AND status_execucao = 0");
+                    $stmtTp->execute([$idJogador]);
+                    if((int)$stmtTp->fetchColumn() > 0){
+                        return ['pode' => false, 'motivo' => 'O jogador possui proposta ou transferência pendente no mercado.'];
+                    }
+
+                    // 4. Participação em jogos, gols, cartões, estatísticas e vínculo com técnico
+                    return $this->verificarImpedimentosPartidasEstatisticas($idJogador);
+                } catch (Exception $e) {
+                    error_log("Erro ao verificar travas do jogador {$idJogador}: " . $e->getMessage());
+                    return ['pode' => false, 'motivo' => 'Não foi possível validar as dependências do jogador com segurança.'];
+                }
+            }
+
+            function possivelApagar($idJogador){
+                $check = $this->possivelApagarDetalhado($idJogador);
+                return !empty($check['pode']);
             }
 
             function possivelApagarComClube($idJogador, $idClube){
@@ -3996,36 +4050,67 @@ return $stmt;
                     return false;
                 }
 
-                return true;
+                // 3. Verificar propostas pendentes
+                $stmtTp = $this->conn->prepare("SELECT COUNT(*) FROM transferencias WHERE jogador = ? AND status_execucao = 0");
+                $stmtTp->execute([$idJogador]);
+                if((int)$stmtTp->fetchColumn() > 0){
+                    return false;
+                }
+
+                // 4. Verificar participação em gols, partidas e estatísticas
+                $statsCheck = $this->verificarImpedimentosPartidasEstatisticas($idJogador);
+                return !empty($statsCheck['pode']);
             }
 
-            //apagar jogador e dependências
-            function apagar($idApagar){
-                $idApagar = htmlspecialchars(strip_tags($idApagar));
+            //apagar jogador e dependências com log de auditoria
+            function apagar($idApagar, $userId = 0, $username = ''){
+                require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
 
-                // Excluir contratos do jogador
-                $queryContratos = "DELETE FROM contratos_jogador WHERE jogador = ?";
-                $stmtC = $this->conn->prepare($queryContratos);
-                $stmtC->bindParam(1, $idApagar);
-                $stmtC->execute();
+                $idApagar = (int)$idApagar;
+                if($idApagar <= 0){
+                    return false;
+                }
 
-                // Excluir transferências vinculadas
-                $queryTransf = "DELETE FROM transferencias WHERE jogador = ?";
-                $stmtT = $this->conn->prepare($queryTransf);
-                $stmtT->bindParam(1, $idApagar);
-                $stmtT->execute();
+                ensureLogExclusoesTable($this->conn);
 
-                // Desvincular técnico caso este jogador tivesse perfil de treinador associado
+                $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+                $stmtSnap->execute([$idApagar]);
+                $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
+
                 try {
-                    $stmtTecUnlink = $this->conn->prepare("UPDATE tecnico SET id_jogador = NULL WHERE id_jogador = ?");
-                    $stmtTecUnlink->execute([(int)$idApagar]);
-                } catch (Exception $e) {}
+                    $this->conn->beginTransaction();
 
-                // Excluir o registro do jogador
-                $query = "DELETE FROM " . $this->table_name . " WHERE id = ?";
-                $stmt = $this->conn->prepare( $query );
-                $stmt->bindParam(1, $idApagar);
-                return $stmt->execute();
+                    if($rowSnap){
+                        registrarExclusaoAudit($this->conn, 'jogador', $idApagar, $rowSnap['Nome'] ?? '', $rowSnap, $userId, $username);
+                    }
+
+                    // Excluir contratos do jogador
+                    $stmtC = $this->conn->prepare("DELETE FROM contratos_jogador WHERE jogador = ?");
+                    $stmtC->execute([$idApagar]);
+
+                    // Excluir transferências vinculadas
+                    $stmtT = $this->conn->prepare("DELETE FROM transferencias WHERE jogador = ?");
+                    $stmtT->execute([$idApagar]);
+
+                    // Desvincular técnico caso este jogador tivesse perfil de treinador associado
+                    try {
+                        $stmtTecUnlink = $this->conn->prepare("UPDATE tecnico SET id_jogador = NULL WHERE id_jogador = ?");
+                        $stmtTecUnlink->execute([$idApagar]);
+                    } catch (Exception $e) {}
+
+                    // Excluir o registro do jogador
+                    $stmt = $this->conn->prepare("DELETE FROM " . $this->table_name . " WHERE ID = ?");
+                    $ok = $stmt->execute([$idApagar]);
+
+                    $this->conn->commit();
+                    return $ok;
+                } catch (Exception $e) {
+                    if($this->conn->inTransaction()){
+                        $this->conn->rollBack();
+                    }
+                    error_log("Erro ao apagar jogador {$idApagar}: " . $e->getMessage());
+                    return false;
+                }
             }
 
 

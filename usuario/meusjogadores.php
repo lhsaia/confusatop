@@ -17,6 +17,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 	
 	//estabelecer conexão com banco de dados
 	include_once($_SERVER['DOCUMENT_ROOT']."/config/database.php");
+	require_once($_SERVER['DOCUMENT_ROOT']."/lib/exclusao_audit.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/usuarios.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/paises.php");
@@ -69,6 +70,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 
 <script>
 
+var csrfTokenExclusao = <?php echo json_encode(getExclusaoCsrfToken()); ?>;
 var rawPlayerData = [];
 var localData = [];
 var asc = true;
@@ -437,7 +439,7 @@ var listaCobradores =  <?php echo json_encode($listaCobradores); ?>;
 										optionsString += "<a id='ref"+val['ID']+"' title='Adicionar Referência' class='clickable add-referencia' data-id='"+val['ID']+"'><span class='material-symbols-outlined inlineButton'>link</span></a>";
 									}
 									optionsString += "<a id='edi"+val['ID']+"' title='Editar jogador' class='clickable editar'><span class='material-symbols-outlined inlineButton'>edit</span></a>";
-									optionsString += "<a id='apa"+val['ID']+"' title='Apagar jogador' class='clickable apagar'><span class='material-symbols-outlined inlineButton negativo'>delete</span></a>";
+									optionsString += "<a id='apa"+val['ID']+"' title='Apagar jogador' class='clickable apagar'><span class='material-symbols-outlined inlineButton negative'>delete</span></a>";
 									optionsString += "<a hidden id='sal"+val['ID']+"' title='Salvar' class='clickable salvar'><span class='material-symbols-outlined inlineButton positive'>check</span></a>";
 									optionsString += "<a hidden id='can"+val['ID']+"' title='Cancelar' class='clickable cancelar'><span class='material-symbols-outlined inlineButton negative'>close</span></a>";
 								}
@@ -640,17 +642,21 @@ var listaCobradores =  <?php echo json_encode($listaCobradores); ?>;
 				$.ajax({
 					type: "POST",
 					url: '/jogadores/apagar_jogador.php',
-					data: {jogadorId:jogadorId},
+					data: {jogadorId:jogadorId, csrf_token:csrfTokenExclusao},
 					dataType: 'json',
 					success: function(data) {
 					  if(!data.success){
-						$('#errorbox').append('<div class="alert alert-danger">Não foi possível apagar o jogador. '+ data.error +'</div>');
+						$('#errorbox').html('<div class="alert alert-danger">Não foi possível apagar o jogador. '+ (data.error || '') +'</div>');
+						$('html, body').animate({ scrollTop: Math.max(0, $('#errorbox').offset().top - 80) }, 250);
 					  } else {
+						$('#errorbox').html('<div class="alert alert-success">Jogador apagado com sucesso!</div>');
 						load_data();
 					  }
 					},
-					error: function(data) {
-						$('#errorbox').append('<div class="alert alert-danger">Não foi possível apagar o jogador.</div>');
+					error: function(xhr) {
+						var msg = (xhr && xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : '';
+						$('#errorbox').html('<div class="alert alert-danger">Não foi possível apagar o jogador. ' + msg + '</div>');
+						$('html, body').animate({ scrollTop: Math.max(0, $('#errorbox').offset().top - 80) }, 250);
 					}
 				});
 			}

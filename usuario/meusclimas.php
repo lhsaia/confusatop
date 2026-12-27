@@ -12,6 +12,7 @@ include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 
 if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
     include_once($_SERVER['DOCUMENT_ROOT']."/config/database.php");
+    require_once($_SERVER['DOCUMENT_ROOT']."/lib/exclusao_audit.php");
     include_once($_SERVER['DOCUMENT_ROOT']."/objetos/usuarios.php");
     include_once($_SERVER['DOCUMENT_ROOT']."/objetos/paises.php");
     include_once($_SERVER['DOCUMENT_ROOT']."/objetos/clima.php");
@@ -34,6 +35,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 ?>
 
 <script>
+var csrfTokenExclusao = <?php echo json_encode(getExclusaoCsrfToken()); ?>;
 var localData = [];
 var asc = true;
 var activeSort = '';
@@ -224,6 +226,7 @@ $(document).ready(function($){
                     tbl += "<td class='actions-col'>";
                     if(logged === "true"){
                         tbl += "<a id='edi" + val['ID'] + "' title='Editar' class='clickable editar'><span class='material-symbols-outlined inlineButton'>edit</span></a>";
+                        tbl += "<a id='apa" + val['ID'] + "' title='Apagar clima' class='clickable apagar'><span class='material-symbols-outlined inlineButton negative'>delete</span></a>";
                         tbl += "<a hidden id='sal" + val['ID'] + "' title='Salvar' class='clickable salvar'><span class='material-symbols-outlined inlineButton positive'>check</span></a>";
                         tbl += "<a hidden id='can" + val['ID'] + "' title='Cancelar' class='clickable cancelar'><span class='material-symbols-outlined inlineButton negative'>close</span></a>";
                     }
@@ -273,6 +276,7 @@ $(document).ready(function($){
             tbl_row.find('.salvar').show();
             tbl_row.find('.cancelar').show();
             tbl_row.find('.editar').hide();
+            tbl_row.find('.apagar').hide();
 
             tbl_row.find('span:not(.nomeEditavel)').hide();
             tbl_row.find('.bandeira').hide();
@@ -334,6 +338,7 @@ $(document).ready(function($){
             tbl_row.find('.salvar').hide();
             tbl_row.find('.cancelar').hide();
             tbl_row.find('.editar').show();
+            tbl_row.find('.apagar').show();
 
             tbl_row.find('span').each(function(){
                 $(this).html($(this).attr('original_entry'));
@@ -349,6 +354,33 @@ $(document).ready(function($){
                 alert("Erro: " + err);
                 load_data();
             });
+        });
+
+        $('.apagar').off('click').on('click', function(){
+            var tbl_row = $(this).closest('tr');
+            var climaId = tbl_row.attr('id');
+            if(confirm("Você tem certeza que deseja apagar esse clima? Essa ação não pode ser desfeita!")){
+                $.ajax({
+                    type: "POST",
+                    url: '/usuario/apagar_clima.php',
+                    data: { climaId: climaId, csrf_token: csrfTokenExclusao },
+                    dataType: 'json',
+                    success: function(data){
+                        if(!data.success){
+                            $('#errorbox').html('<div class="alert alert-danger">Não foi possível apagar o clima. ' + (data.error || '') + '</div>');
+                            $('html, body').animate({ scrollTop: Math.max(0, $('#errorbox').offset().top - 80) }, 250);
+                        } else {
+                            $('#errorbox').html('<div class="alert alert-success">Clima apagado com sucesso!</div>');
+                            load_data();
+                        }
+                    },
+                    error: function(xhr){
+                        var msg = (xhr && xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : '';
+                        $('#errorbox').html('<div class="alert alert-danger">Não foi possível apagar o clima. ' + msg + '</div>');
+                        $('html, body').animate({ scrollTop: Math.max(0, $('#errorbox').offset().top - 80) }, 250);
+                    }
+                });
+            }
         });
     }
 
@@ -541,6 +573,8 @@ $(document).ready(function($){
         <div id="loading" style="display:none;">
             <img src="/images/loading.gif" alt="Carregando...">
         </div>
+
+        <div id="errorbox"></div>
 
         <div id="table-container"></div>
     </div>

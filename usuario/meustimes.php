@@ -17,6 +17,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 	
 	//estabelecer conexão com banco de dados
 	include_once($_SERVER['DOCUMENT_ROOT']."/config/database.php");
+	require_once($_SERVER['DOCUMENT_ROOT']."/lib/exclusao_audit.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/usuarios.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/time.php");
 	include_once($_SERVER['DOCUMENT_ROOT']."/objetos/paises.php");
@@ -65,6 +66,7 @@ if(isset($_SESSION['loggedin']) && $_SESSION['loggedin']==true){
 
 <script>
 
+var csrfTokenExclusao = <?php echo json_encode(getExclusaoCsrfToken()); ?>;
 var localData = [];
 var asc = true;
 var activeSort = '';
@@ -275,6 +277,7 @@ function updateTable(ajax_data, current_page, highlighted, direction){
                         optionsString += "<a id='com"+val['id']+"' title='Completar elenco com a base' class='clickable completar-base'><span class='material-symbols-outlined inlineButton'>diversity_3</span></a>";
                         optionsString += "<a id='niv"+val['id']+"' title='Ajustar níveis do elenco' class='clickable ajustar-niveis'><span class='material-symbols-outlined inlineButton'>trending_up</span></a>";
                         optionsString += "<a id='his"+val['id']+"' title='Histórico de Identidade / Rebrand' class='clickable historico-clube'><span class='material-symbols-outlined inlineButton'>history_edu</span></a>";
+                        optionsString += "<a id='apa"+val['id']+"' title='Apagar clube' class='clickable apagar'><span class='material-symbols-outlined inlineButton negative'>delete</span></a>";
                     }
                     optionsString += "</td>";
                     tbl += optionsString;
@@ -339,6 +342,7 @@ $(document).on('click', '.editar', function(){
     tbl_row.find('.salvar').show();
     tbl_row.find('.cancelar').show();
     tbl_row.find('.editar').hide();
+    tbl_row.find('.apagar').hide();
     tbl_row.find('.deletar').hide();
     tbl_row.find('.promover').hide();
     tbl_row.find('.completar-base').hide();
@@ -395,6 +399,7 @@ $(document).on('click', '.cancelar', function(){
     tbl_row.find('.salvar').hide();
     tbl_row.find('.cancelar').hide();
     tbl_row.find('.editar').show();
+    tbl_row.find('.apagar').show();
     tbl_row.find('.deletar').show();
     tbl_row.find('.promover').show();
     tbl_row.find('.completar-base').show();
@@ -546,6 +551,34 @@ $(document).on('click', '.salvar', function(){
         alert("Erro: " + err);
         load_data();
     });
+});
+$(document).on('click', '.apagar', function(){
+    var tbl_row = $(this).closest('tr');
+    var timeId = tbl_row.attr('id');
+    var nomeClube = tbl_row.find('.nomeEditavel').text().trim();
+    if(confirm("ATENÇÃO: Deseja realmente apagar o clube '" + nomeClube + "'? Essa ação não pode ser desfeita!")){
+        $.ajax({
+            type: "POST",
+            url: '/times/apagar_time.php',
+            data: { timeId: timeId, csrf_token: csrfTokenExclusao },
+            dataType: 'json',
+            success: function(data){
+                if(!data.success){
+                    $('#error_box').html('<div class="alert alert-danger">Não foi possível apagar o clube. ' + (data.error || '') + '</div>');
+                    $('html, body').animate({ scrollTop: Math.max(0, $('#error_box').offset().top - 80) }, 250);
+                } else {
+                    $('#error_box').html('<div class="alert alert-success">Clube apagado com sucesso!</div>');
+                    load_data();
+                }
+            },
+            error: function(xhr){
+                var msg = (xhr && xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : '';
+                $('#error_box').html('<div class="alert alert-danger">Não foi possível apagar o clube. ' + msg + '</div>');
+                $('html, body').animate({ scrollTop: Math.max(0, $('#error_box').offset().top - 80) }, 250);
+            }, 250);
+            }
+        });
+    }
 });
 
 function updateBatchFloatingBar() {

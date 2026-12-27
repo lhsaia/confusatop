@@ -129,19 +129,63 @@ return $num;
 }
 
 
-    //apagar jogador
-    // - se o jogador tiver em time ou transferencias, não apaga
-    function apagar($idApagar){
-        // $idApagar = htmlspecialchars(strip_tags($idApagar));
-        // $query = "DELETE FROM " . $this->table_name . " WHERE id = ?";
-        // $stmt = $this->conn->prepare( $query );
-        // $stmt->bindParam(1, $idApagar);
-        // if($stmt->execute()){
-        //     return true;
-        // } else {
-        //     return false;
-        // }
+    function verificarDono($idClima){
+        $idClima = (int)$idClima;
+        $query = "SELECT p.dono FROM " . $this->table_name . " c INNER JOIN paises p ON c.Pais = p.id WHERE c.ID = ? LIMIT 1";
+        $stmt = $this->conn->prepare($query);
+        $stmt->execute([$idClima]);
+        return (int)$stmt->fetchColumn();
+    }
 
+    function possivelApagar($idClima){
+        $idClima = (int)$idClima;
+        if($idClima <= 0){
+            return ['pode' => false, 'motivo' => 'ID de clima inválido.'];
+        }
+
+        try {
+            $stmtCli = $this->conn->prepare("SELECT ID FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+            $stmtCli->execute([$idClima]);
+            if(!$stmtCli->fetchColumn()){
+                return ['pode' => false, 'motivo' => 'Clima não encontrado.'];
+            }
+
+            // 1. Verificar estádios vinculados a este clima
+            $stmtEst = $this->conn->prepare("SELECT COUNT(*) FROM estadio WHERE Clima = ?");
+            $stmtEst->execute([$idClima]);
+            if((int)$stmtEst->fetchColumn() > 0){
+                return ['pode' => false, 'motivo' => 'O clima está associado a um ou mais estádios cadastrados.'];
+            }
+
+            return ['pode' => true, 'motivo' => ''];
+        } catch (Exception $e) {
+            error_log("Erro ao verificar travas do clima {$idClima}: " . $e->getMessage());
+            return ['pode' => false, 'motivo' => 'Não foi possível validar as dependências do clima com segurança.'];
+        }
+    }
+
+    //apagar clima com log de auditoria
+    function apagar($idApagar, $userId = 0, $username = ''){
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+
+        $idApagar = (int)$idApagar;
+        if($idApagar <= 0){
+            return false;
+        }
+
+        ensureLogExclusoesTable($this->conn);
+
+        $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+        $stmtSnap->execute([$idApagar]);
+        $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
+
+        if($rowSnap){
+            registrarExclusaoAudit($this->conn, 'clima', $idApagar, $rowSnap['Nome'] ?? '', $rowSnap, $userId, $username);
+        }
+
+        $query = "DELETE FROM " . $this->table_name . " WHERE ID = ?";
+        $stmt = $this->conn->prepare($query);
+        return $stmt->execute([$idApagar]);
     }
 
     //alterar clima

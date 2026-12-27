@@ -221,31 +221,115 @@ class Tecnico{
     return $num;
     }
 
-    function possivelApagar($idTecnico){
+    private function verificarImpedimentosTecnico($idTecnico, $sqliteDir = null){
         $idTecnico = (int)$idTecnico;
-
-        $query = "SELECT tecnico FROM contratos_tecnico WHERE tecnico = :tecnico LIMIT 0,1;";
-        $stmt = $this->conn->prepare($query);
-        $stmt->bindParam(":tecnico", $idTecnico);
-        $stmt->execute();
-        $result = $stmt->fetchColumn();
-        if($result == $idTecnico){
-            return false;
+        if($idTecnico <= 0){
+            return ['pode' => false, 'motivo' => 'ID de técnico inválido.'];
         }
 
-        $new_query = "SELECT tecnico FROM transferencias_tecnico WHERE tecnico = :tecnico AND status_execucao = 1 AND (clubeOrigem * clubeDestino) <> 0 LIMIT 0,1;";
-        $new_stmt = $this->conn->prepare($new_query);
-        $new_stmt->bindParam(":tecnico", $idTecnico);
-        $new_stmt->execute();
-        $new_result = $new_stmt->fetchColumn();
-        if($new_result == $idTecnico){
-            return false;
-        }
+        try {
+            // 1. Propostas/negociações pendentes no mercado
+            $stmtTp = $this->conn->prepare("SELECT COUNT(*) FROM transferencias_tecnico WHERE tecnico = ? AND status_execucao = 0");
+            $stmtTp->execute([$idTecnico]);
+            if((int)$stmtTp->fetchColumn() > 0){
+                return ['pode' => false, 'motivo' => 'O técnico possui proposta ou negociação pendente no mercado.'];
+            }
 
-        return true;
+            // 2. Vínculo com perfil de jogador
+            $stmtJog = $this->conn->prepare("SELECT id_jogador FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+            $stmtJog->execute([$idTecnico]);
+            $idJogVinc = (int)$stmtJog->fetchColumn();
+            if($idJogVinc > 0){
+                return ['pode' => false, 'motivo' => 'O técnico está vinculado a um perfil de jogador (desvincule antes de excluir).'];
+            }
+
+            // 3. Participação em elencos de competições SQLite (.db3)
+            if($sqliteDir === null || $sqliteDir === ''){
+                $sqliteDir = dirname(__DIR__) . '/competicoes/databases';
+            }
+            if(is_dir($sqliteDir)){
+                $files = glob(rtrim(str_replace('\\', '/', $sqliteDir), '/') . '/*-database.db3');
+                if($files === false){
+                    return ['pode' => false, 'motivo' => 'Falha ao consultar bancos de competições (.db3) para o técnico.'];
+                }
+                if(!empty($files)){
+                    if(!in_array('sqlite', PDO::getAvailableDrivers(), true)){
+                        return ['pode' => false, 'motivo' => 'Driver SQLite indisponível para validar vínculos do técnico em competições.'];
+                    }
+                    foreach($files as $file){
+                        $pdo = new PDO('sqlite:' . $file);
+                        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+                        $tblStmt = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND LOWER(name) = 'elenco' LIMIT 1");
+                        $tblName = $tblStmt ? $tblStmt->fetchColumn() : false;
+                        if(!$tblName){
+                            $pdo = null;
+                            continue;
+                        }
+                        $colStmt = $pdo->query('PRAGMA table_info("' . str_replace('"', '', (string)$tblName) . '")');
+                        $tecCol = null;
+                        if($colStmt){
+                            while($cRow = $colStmt->fetch(PDO::FETCH_ASSOC)){
+                                if(strtolower((string)$cRow['name']) === 'tecnico'){
+                                    $tecCol = (string)$cRow['name'];
+                                    break;
+                                }
+                            }
+                        }
+                        if($tecCol !== null){
+                            $chkStmt = $pdo->prepare('SELECT 1 FROM "' . str_replace('"', '', (string)$tblName) . '" WHERE "' . str_replace('"', '', $tecCol) . '" = ? LIMIT 1');
+                            $chkStmt->execute([$idTecnico]);
+                            if($chkStmt->fetchColumn() !== false){
+                                $pdo = null;
+                                return ['pode' => false, 'motivo' => 'O técnico está inscrito no elenco de uma ou mais competições (.db3).'];
+                            }
+                        }
+                        $pdo = null;
+                    }
+                }
+            }
+
+            return ['pode' => true, 'motivo' => ''];
+        } catch (Exception $e) {
+            error_log("Erro ao verificar travas do tecnico {$idTecnico}: " . $e->getMessage());
+            return ['pode' => false, 'motivo' => 'Não foi possível validar as dependências do técnico com segurança.'];
+        }
     }
 
-    function possivelApagarComClube($idTecnico, $idClube){
+    function possivelApagarDetalhado($idTecnico, $sqliteDir = null){
+        $idTecnico = (int)$idTecnico;
+        if($idTecnico <= 0){
+            return ['pode' => false, 'motivo' => 'ID de técnico inválido.'];
+        }
+
+        try {
+            // 1. Contrato ou vínculo com clube/seleção
+            $stmtC = $this->conn->prepare("SELECT COUNT(*) FROM contratos_tecnico WHERE tecnico = ?");
+            $stmtC->execute([$idTecnico]);
+            if((int)$stmtC->fetchColumn() > 0){
+                return ['pode' => false, 'motivo' => 'O técnico possui contrato ativo ou vínculo com clube/seleção.'];
+            }
+
+            // 2. Transferências concluídas entre clubes
+            $stmtTe = $this->conn->prepare("SELECT COUNT(*) FROM transferencias_tecnico WHERE tecnico = ? AND status_execucao = 1 AND (clubeOrigem * clubeDestino) <> 0");
+            $stmtTe->execute([$idTecnico]);
+            if((int)$stmtTe->fetchColumn() > 0){
+                return ['pode' => false, 'motivo' => 'O técnico já possui transferência concluída entre clubes.'];
+            }
+
+            // 3, 4 e 5. Propostas pendentes, vínculo com jogador e competições .db3
+            return $this->verificarImpedimentosTecnico($idTecnico, $sqliteDir);
+        } catch (Exception $e) {
+            error_log("Erro ao verificar possivelApagarDetalhado do tecnico {$idTecnico}: " . $e->getMessage());
+            return ['pode' => false, 'motivo' => 'Não foi possível validar as dependências do técnico com segurança.'];
+        }
+    }
+
+    function possivelApagar($idTecnico){
+        $check = $this->possivelApagarDetalhado($idTecnico);
+        return !empty($check['pode']);
+    }
+
+    function possivelApagarComClube($idTecnico, $idClube, $sqliteDir = null){
         $idTecnico = (int)$idTecnico;
         $idClube = (int)$idClube;
 
@@ -278,30 +362,53 @@ class Tecnico{
             return false;
         }
 
-        return true;
+        $extraCheck = $this->verificarImpedimentosTecnico($idTecnico, $sqliteDir);
+        return !empty($extraCheck['pode']);
     }
 
-    //apagar tecnico e dependências
-    function apagar($idApagar){
+    //apagar tecnico e dependências com log de auditoria
+    function apagar($idApagar, $userId = 0, $username = ''){
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+
         $idApagar = (int)$idApagar;
+        if($idApagar <= 0){
+            return false;
+        }
 
-        // Excluir contratos do técnico
-        $queryContratos = "DELETE FROM contratos_tecnico WHERE tecnico = ?";
-        $stmtC = $this->conn->prepare($queryContratos);
-        $stmtC->bindParam(1, $idApagar);
-        $stmtC->execute();
+        ensureLogExclusoesTable($this->conn);
 
-        // Excluir transferências vinculadas
-        $queryTransf = "DELETE FROM transferencias_tecnico WHERE tecnico = ?";
-        $stmtT = $this->conn->prepare($queryTransf);
-        $stmtT->bindParam(1, $idApagar);
-        $stmtT->execute();
+        $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+        $stmtSnap->execute([$idApagar]);
+        $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
 
-        // Excluir registro do técnico
-        $query = "DELETE FROM " . $this->table_name . " WHERE id = ?";
-        $stmt = $this->conn->prepare($query);
-        $stmt->bindParam(1, $idApagar);
-        return $stmt->execute();
+        try {
+            $this->conn->beginTransaction();
+
+            if($rowSnap){
+                registrarExclusaoAudit($this->conn, 'tecnico', $idApagar, $rowSnap['Nome'] ?? '', $rowSnap, $userId, $username);
+            }
+
+            // Excluir contratos do técnico
+            $stmtC = $this->conn->prepare("DELETE FROM contratos_tecnico WHERE tecnico = ?");
+            $stmtC->execute([$idApagar]);
+
+            // Excluir transferências vinculadas
+            $stmtT = $this->conn->prepare("DELETE FROM transferencias_tecnico WHERE tecnico = ?");
+            $stmtT->execute([$idApagar]);
+
+            // Excluir registro do técnico
+            $stmt = $this->conn->prepare("DELETE FROM " . $this->table_name . " WHERE ID = ?");
+            $ok = $stmt->execute([$idApagar]);
+
+            $this->conn->commit();
+            return $ok;
+        } catch (Exception $e) {
+            if($this->conn->inTransaction()){
+                $this->conn->rollBack();
+            }
+            error_log("Erro ao apagar tecnico {$idApagar}: " . $e->getMessage());
+            return false;
+        }
     }
 
     //alterar tecnico

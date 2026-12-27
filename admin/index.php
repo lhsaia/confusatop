@@ -303,6 +303,18 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/elements/header.php';
             <span style="display: inline-block; margin-top: 16px; color: #10b981; font-weight: 600; font-size: 14px;">Gerenciar custos &rarr;</span>
         </a>
 
+        <!-- Card 13: Mídia Órfã & Quarentena -->
+        <a href="/admin/midia_orfa.php" class="admin-card" style="border-top: 3px solid #f59e0b !important;">
+            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 12px;">
+                <span class="material-symbols-outlined" style="font-size: 32px; color: #f59e0b;">perm_media</span>
+                <h2>Mídia Órfã &amp; Quarentena</h2>
+            </div>
+            <p>
+                Audite imagens não usadas no Futebol e Octamotor (MySQL, histórico e SQLite .db3), mova lotes para quarentena reversível e restaure com segurança.
+            </p>
+            <span style="display: inline-block; margin-top: 16px; color: #f59e0b; font-weight: 600; font-size: 14px;">Auditar imagens &rarr;</span>
+        </a>
+
     </div>
     
     <div style="margin-top: 40px; text-align: center; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 20px;">
