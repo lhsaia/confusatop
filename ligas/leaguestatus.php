@@ -18,7 +18,7 @@ $from_record_num = ($records_per_page * $page) - $records_per_page;
 
 $idLiga = (isset($_GET['league']) && is_scalar($_GET['league'])) ? trim((string)$_GET['league']) : '';
 
-if ($idLiga === '' || !is_numeric($idLiga) || (int)$idLiga <= 0) {
+if ($idLiga === '' || !is_numeric($idLiga) || (int)$idLiga < 0) {
     header('Location: /index.php');
     exit;
 }
@@ -49,6 +49,9 @@ $competicaoObj = new Competicao_clube($db);
 // query times
 $info = $liga->readInfo($idLiga);
 $nome_liga = (string)($info['nome'] ?? '');
+if ($idLiga === 0 && trim($nome_liga) === '') {
+    $nome_liga = 'Sem Liga';
+}
 $logo_liga = (string)($info['logo'] ?? '');
 $trofeu_liga = (string)($info['trofeu'] ?? '');
 $pais_liga = (string)($info['Pais'] ?? '');
@@ -59,12 +62,14 @@ $idDonoPais = (string)($info['idDonoPais'] ?? '');
 $sexoLiga = (string)($info['Sexo'] ?? '');
 
 // query caixa de seleção países desse dono
-$stmtPais = $liga->lerPorPais($idPais,$sexoLiga);
 $listaLigas = array();
-while ($row_pais = $stmtPais->fetch(PDO::FETCH_ASSOC)){
-    extract($row_pais);
-    $addArray = array($id, $nome);
-    $listaLigas[] = $addArray;
+if ((int)$idPais > 0) {
+    $stmtPais = $liga->lerPorPais($idPais,$sexoLiga);
+    while ($row_pais = $stmtPais->fetch(PDO::FETCH_ASSOC)){
+        extract($row_pais);
+        $addArray = array($id, $nome);
+        $listaLigas[] = $addArray;
+    }
 }
 
 //outras informações para infoblock
@@ -83,7 +88,7 @@ $css_versao = date('h:i:s');
 include_once($_SERVER['DOCUMENT_ROOT']."/elements/header.php");
 
 $isOwnerOrAdmin = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true && (
-    (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] === (int)$idDonoPais) ||
+    (isset($_SESSION['user_id']) && (int)$idDonoPais > 0 && (int)$_SESSION['user_id'] === (int)$idDonoPais) ||
     (!empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] === 1)
 ));
 $isAdminOnly = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true && !empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] === 1);
@@ -108,11 +113,13 @@ if ((int)$idPais > 0) {
 		$isOfficialConfusaCountry = true;
 	}
 }
-$canCreateFromLeague = ($isOwnerOrAdmin && empty($_SESSION['emTestes']) && $total_rows >= 2 && $total_rows <= 128 && $isOfficialConfusaCountry);
+$canCreateFromLeague = ($idLiga > 0 && $isOwnerOrAdmin && empty($_SESSION['emTestes']) && $total_rows >= 2 && $total_rows <= 128 && $isOfficialConfusaCountry);
 $isLoggedIn = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true);
-$canLinkSeasons = ($isOwnerOrAdmin && empty($_SESSION['emTestes']));
+$canLinkSeasons = ($idLiga > 0 && $isOwnerOrAdmin && empty($_SESSION['emTestes']));
 
-$dadosTemporadas = $competicaoObj->listarTemporadasPorLiga($idLiga);
+$dadosTemporadas = ($idLiga > 0)
+    ? $competicaoObj->listarTemporadasPorLiga($idLiga)
+    : ['temporadas' => [], 'agrupadas' => []];
 $temporadasSimuladas = $dadosTemporadas['temporadas'];
 $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
 ?>
@@ -123,13 +130,19 @@ $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
 <div class="propostas-card">
     <div class="league-header-bar">
         <div class="league-header-identity">
-            <img id="bandeiraGrande" src="/images/ligas/<?php echo htmlspecialchars((string)$logo_liga); ?>" style="height: 60px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+            <?php if(!empty($logo_liga)): ?>
+                <img id="bandeiraGrande" src="/images/ligas/<?php echo htmlspecialchars((string)$logo_liga); ?>" style="height: 60px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);">
+            <?php endif; ?>
             <?php if(!empty($trofeu_liga)): ?>
                 <img src="/images/trofeus/<?php echo htmlspecialchars((string)$trofeu_liga); ?>" alt="Troféu da Liga" title="Troféu da Liga" style="height: 60px; max-width: 60px; object-fit: contain; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.2));">
             <?php endif; ?>
             <div>
                 <h2 class="propostas-title" style="margin: 0; text-align: left;"><?php echo htmlspecialchars((string)$nome_liga); ?></h2>
-                <h3 style="margin: 4px 0 0 0; font-size: 1rem;"><a href="paisstatus.php?country=<?php echo $idPais; ?>" style="color: #0284c7; text-decoration: none; font-weight: 600;"><?php echo htmlspecialchars((string)$pais_liga); ?></a> - Tier <?php echo $tier_liga; ?><?php if(!empty($limite_idade_liga)) echo " • <span style='background: rgba(2, 132, 199, 0.1); color: #0284c7; font-weight: 600; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem;'>Sub-" . htmlspecialchars((string)$limite_idade_liga) . "</span>"; ?></h3>
+                <?php if ((int)$idPais > 0 || $tier_liga !== '' || !empty($limite_idade_liga)): ?>
+                    <h3 style="margin: 4px 0 0 0; font-size: 1rem;"><a href="paisstatus.php?country=<?php echo $idPais; ?>" style="color: #0284c7; text-decoration: none; font-weight: 600;"><?php echo htmlspecialchars((string)$pais_liga); ?></a> - Tier <?php echo $tier_liga; ?><?php if(!empty($limite_idade_liga)) echo " • <span style='background: rgba(2, 132, 199, 0.1); color: #0284c7; font-weight: 600; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem;'>Sub-" . htmlspecialchars((string)$limite_idade_liga) . "</span>"; ?></h3>
+                <?php elseif ($idLiga === 0): ?>
+                    <h3 style="margin: 4px 0 0 0; font-size: 1rem; color: #64748b;">Clubes sem liga vinculada</h3>
+                <?php endif; ?>
             </div>
         </div>
         <?php if($canCreateFromLeague || $isAdminOnly): ?>

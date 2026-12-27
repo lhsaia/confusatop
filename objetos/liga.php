@@ -248,7 +248,7 @@ class Liga
             'jogadores' => 0
         ];
 
-        if ($id > 0) {
+        if ($id >= 0) {
             $query = "SELECT
                     a.nome, a.tier, a.limite_idade, a.logo, a.trofeu, COALESCE(p.nome, p.Nome, '') as Pais, a.Pais as idPais, a.Sexo, p.dono as idDonoPais
                 FROM

@@ -25,11 +25,12 @@ if (!defined('LEAGUE_PURGE_NO_HTTP')) {
     }
 
     $action = isset($_POST['action']) ? (string)$_POST['action'] : (isset($_GET['action']) ? (string)$_GET['action'] : 'preview');
-    $idLiga = isset($_POST['ligaId']) ? (int)$_POST['ligaId'] : (isset($_GET['ligaId']) ? (int)$_GET['ligaId'] : 0);
+    $rawLigaId = isset($_POST['ligaId']) ? trim((string)$_POST['ligaId']) : (isset($_GET['ligaId']) ? trim((string)$_GET['ligaId']) : '');
 
-    if ($idLiga <= 0) {
+    if ($rawLigaId === '' || !is_numeric($rawLigaId) || (int)$rawLigaId < 0) {
         respostaLigaJson(['success' => false, 'error' => 'ID de liga inválido.'], 400);
     }
+    $idLiga = (int)$rawLigaId;
 
     $database = new Database();
     $db = $database->getConnection();
@@ -45,7 +46,11 @@ function executarLimpezaLiga($db, $idLiga, $action, $usuarioLogado = 0, $usernam
     $stmtLiga->execute([(int)$idLiga]);
     $ligaNome = $stmtLiga->fetchColumn();
     if ($ligaNome === false) {
-        return ['success' => false, 'error' => 'Liga não encontrada.'];
+        if ((int)$idLiga === 0) {
+            $ligaNome = 'Sem Liga (ID 0)';
+        } else {
+            return ['success' => false, 'error' => 'Liga não encontrada.'];
+        }
     }
 
     $stmtClubes = $db->prepare("SELECT ID, Nome, TresLetras FROM clube WHERE liga = ? ORDER BY Nome ASC");
