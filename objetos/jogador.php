@@ -4056,7 +4056,11 @@ return $stmt;
                 }
 
                 ensureLogExclusoesTable($this->conn);
-                ensureTransferSnapshotColumns($this->conn);
+                $schemaErr = '';
+                if (!ensureTransferSnapshotColumns($this->conn, $schemaErr)) {
+                    $this->ultimo_erro = 'Não foi possível preparar as colunas de histórico de transferências' . ($schemaErr !== '' ? ': ' . $schemaErr : '.');
+                    return false;
+                }
 
                 $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
                 $stmtSnap->execute([$idApagar]);

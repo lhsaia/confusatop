@@ -29,10 +29,20 @@ if (!function_exists('tabelaExisteNoBanco')) {
                 $stmt->execute([$cleanName]);
                 return $stmt->fetchColumn() !== false;
             }
-            $stmt = $db->prepare("SHOW TABLES LIKE ?");
+            $stmt = $db->prepare("SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(?) LIMIT 1");
             $stmt->execute([$cleanName]);
             return $stmt->fetchColumn() !== false;
         } catch (Exception $e) {
+            if ($driver !== 'sqlite') {
+                try {
+                    $stFallback = $db->query("SHOW TABLES LIKE '{$cleanName}'");
+                    if ($stFallback && $stFallback->fetchColumn() !== false) {
+                        return true;
+                    }
+                } catch (Exception $eFallback) {
+                    error_log("Erro no fallback SHOW TABLES para {$cleanName}: " . $eFallback->getMessage());
+                }
+            }
             error_log("Erro ao verificar existencia da tabela {$cleanName}: " . $e->getMessage());
             return false;
         }
@@ -162,10 +172,12 @@ if (!function_exists('formatarErroExclusaoSql')) {
 }
 
 if (!function_exists('ensureTransferSnapshotColumns')) {
-    function ensureTransferSnapshotColumns($db)
+    function ensureTransferSnapshotColumns($db, &$erroOut = '')
     {
         static $ensured = [];
+        $erroOut = '';
         if (!$db instanceof PDO) {
+            $erroOut = 'Conexão com banco de dados inválida.';
             return false;
         }
         $objKey = spl_object_hash($db);
@@ -173,6 +185,7 @@ if (!function_exists('ensureTransferSnapshotColumns')) {
             return true;
         }
         if ($db->inTransaction()) {
+            $erroOut = 'Não foi possível preparar as colunas de snapshot dentro de uma transação ativa.';
             return false;
         }
 
@@ -184,11 +197,13 @@ if (!function_exists('ensureTransferSnapshotColumns')) {
             'transferencias_tecnico' => ['tecnico_nome', 'clube_origem_nome', 'clube_destino_nome'],
         ];
 
+        $tablesChecked = 0;
         try {
             foreach ($specs as $tbl => $wantedCols) {
                 if (!tabelaExisteNoBanco($db, $tbl)) {
                     continue;
                 }
+                $tablesChecked++;
                 $existing = [];
                 if ($driver === 'sqlite') {
                     $stCols = $db->query("PRAGMA table_info({$tbl})");
@@ -198,23 +213,38 @@ if (!function_exists('ensureTransferSnapshotColumns')) {
                         }
                     }
                 } else {
-                    $stCols = $db->query("SHOW COLUMNS FROM `{$tbl}`");
-                    if ($stCols) {
-                        while ($c = $stCols->fetch(PDO::FETCH_ASSOC)) {
-                            $existing[strtolower((string)$c['Field'])] = true;
+                    $stCols = $db->prepare("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(?)");
+                    $stCols->execute([$tbl]);
+                    while ($c = $stCols->fetch(PDO::FETCH_ASSOC)) {
+                        $existing[strtolower((string)$c['COLUMN_NAME'])] = true;
+                    }
+                    if (empty($existing)) {
+                        $stColsFallback = $db->query("SHOW COLUMNS FROM `{$tbl}`");
+                        if ($stColsFallback) {
+                            while ($c = $stColsFallback->fetch(PDO::FETCH_ASSOC)) {
+                                $existing[strtolower((string)$c['Field'])] = true;
+                            }
                         }
                     }
                 }
 
                 foreach ($wantedCols as $col) {
                     if (!isset($existing[strtolower($col)])) {
-                        $db->exec("ALTER TABLE {$tbl} ADD COLUMN {$col} {$colDef}");
+                        $res = $db->exec("ALTER TABLE `{$tbl}` ADD COLUMN `{$col}` {$colDef}");
+                        if ($res === false) {
+                            $errInfo = $db->errorInfo();
+                            $errMsg = !empty($errInfo[2]) ? $errInfo[2] : 'Falha ao executar ALTER TABLE.';
+                            throw new Exception($errMsg);
+                        }
                     }
                 }
             }
-            $ensured[$objKey] = true;
+            if ($tablesChecked > 0) {
+                $ensured[$objKey] = true;
+            }
             return true;
         } catch (Exception $e) {
+            $erroOut = formatarErroExclusaoSql($e);
             error_log("Erro ao garantir colunas snapshot em transferencias: " . $e->getMessage());
             return false;
         }
