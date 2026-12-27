@@ -39,7 +39,7 @@ if (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true) {
                 $is_success = true;
                 $usuario->atualizarAlteracao($usuarioLogado);
             } else {
-                $error_msg = 'Falha ao apagar estádio do banco de dados.';
+                $error_msg = 'Falha ao apagar estádio do banco de dados' . (!empty($estadio->ultimo_erro) ? ': ' . $estadio->ultimo_erro : '.');
             }
         } else {
             $error_msg = !empty($check['motivo']) ? $check['motivo'] : 'O estádio possui vínculos e não pode ser apagado.';

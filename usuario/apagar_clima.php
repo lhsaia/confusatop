@@ -39,7 +39,7 @@ if (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true) {
                 $is_success = true;
                 $usuario->atualizarAlteracao($usuarioLogado);
             } else {
-                $error_msg = 'Falha ao apagar clima do banco de dados.';
+                $error_msg = 'Falha ao apagar clima do banco de dados' . (!empty($clima->ultimo_erro) ? ': ' . $clima->ultimo_erro : '.');
             }
         } else {
             $error_msg = !empty($check['motivo']) ? $check['motivo'] : 'O clima possui vínculos e não pode ser apagado.';

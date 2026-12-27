@@ -12,7 +12,7 @@ class ClubeHistorico {
     }
 
     public function ensureTable() {
-        if (self::$tableEnsured || !$this->conn) {
+        if (self::$tableEnsured || !$this->conn || $this->conn->inTransaction()) {
             return;
         }
         try {

@@ -50,6 +50,9 @@ if (!function_exists('ensureLogExclusoesTable')) {
         if (!empty($ensured[$objKey])) {
             return true;
         }
+        if ($db->inTransaction()) {
+            return false;
+        }
         $driver = exclusaoAuditGetDriver($db);
         try {
             if ($driver === 'sqlite') {
@@ -136,5 +139,24 @@ if (!function_exists('validarExclusaoCsrfToken')) {
         }
 
         return ($expected !== '' && $provided !== '' && hash_equals($expected, $provided));
+    }
+}
+
+if (!function_exists('formatarErroExclusaoSql')) {
+    function formatarErroExclusaoSql($e)
+    {
+        if (!$e instanceof Throwable && !$e instanceof Exception) {
+            return 'Erro desconhecido no banco de dados.';
+        }
+        $msg = (string)$e->getMessage();
+        $code = (string)$e->getCode();
+        $isFk = ($code === '23000')
+            || (stripos($msg, '1451') !== false)
+            || (stripos($msg, 'FOREIGN KEY') !== false)
+            || (stripos($msg, 'Integrity constraint violation') !== false);
+        if ($isFk) {
+            return 'Registro referenciado em outra tabela do banco de dados (restrição de chave estrangeira): ' . $msg;
+        }
+        return $msg !== '' ? $msg : 'Erro ao executar exclusão no banco de dados.';
     }
 }

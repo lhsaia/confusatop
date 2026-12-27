@@ -39,7 +39,7 @@ if (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true) {
                 $is_success = true;
                 $usuario->atualizarAlteracao($usuarioLogado);
             } else {
-                $error_msg = 'Falha ao apagar técnico do banco de dados.';
+                $error_msg = 'Falha ao apagar técnico do banco de dados' . (!empty($tecnico->ultimo_erro) ? ': ' . $tecnico->ultimo_erro : '.');
             }
         } else {
             $error_msg = !empty($check['motivo'])

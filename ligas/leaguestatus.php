@@ -87,6 +87,10 @@ $isOwnerOrAdmin = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true
     (!empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] === 1)
 ));
 
+if ($isOwnerOrAdmin) {
+    require_once $_SERVER['DOCUMENT_ROOT'] . '/lib/exclusao_audit.php';
+}
+
 if($isOwnerOrAdmin){     
 	$baseLink = "/ligas/teamstatus";
 } else {
@@ -463,6 +467,9 @@ $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
                                         <a id="mov<?php echo $idTime; ?>" title="Mover" class="clickable mover" style="cursor: pointer; margin-right: 8px;">
                                             <span class="material-symbols-outlined inlineButton azul">swap_vert</span>
                                         </a>
+                                        <a id="apa<?php echo $idTime; ?>" title="Apagar Time" class="clickable apagar" style="cursor: pointer; margin-right: 8px;">
+                                            <span class="material-symbols-outlined inlineButton vermelho">delete</span>
+                                        </a>
                                         <select id="sel<?php echo $idTime; ?>" title="Selecionar liga" class="selecionar_liga" style="display: none; padding: 4px; border-radius: 4px; margin-right: 8px;">
                                             <?php for($i = 0; $i < count($listaLigas); $i++): ?>
                                                 <option value="<?php echo $listaLigas[$i][0]; ?>"><?php echo htmlspecialchars($listaLigas[$i][1]); ?></option>
@@ -529,6 +536,7 @@ $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
         $(document).ready(function() {
 
 var modoEdicao = null; // 'mover' ou 'editar'
+var csrfTokenExclusao = <?php echo json_encode($isOwnerOrAdmin ? getExclusaoCsrfToken() : ''); ?>;
 
 $('.mover').click(function(){
     var idLiga = $(this).closest('tr').attr("class");
@@ -541,6 +549,7 @@ $('.mover').click(function(){
     tbl_row.find('.mover').hide();
     tbl_row.find('.editar').hide();
     tbl_row.find('.exportar').hide();
+    tbl_row.find('.apagar').hide();
 });
 
 $('.editar').click(function(){
@@ -565,6 +574,7 @@ $('.editar').click(function(){
     tbl_row.find('.editar').hide();
     tbl_row.find('.mover').hide();
     tbl_row.find('.exportar').hide();
+    tbl_row.find('.apagar').hide();
     tbl_row.find('.selecionar_liga').hide();
 });
 
@@ -608,8 +618,38 @@ $('.cancelar').click(function(){
     tbl_row.find('.mover').show();
     tbl_row.find('.editar').show();
     tbl_row.find('.exportar').show();
+    tbl_row.find('.apagar').show();
     tbl_row.find('.selecionar_liga').hide();
     modoEdicao = null;
+});
+
+$('.apagar').click(function(){
+    var tbl_row = $(this).closest('tr');
+    var idTime = tbl_row.attr("id");
+    var nomeClube = tbl_row.find('.nomeEditavel').text().trim();
+
+    if(confirm("ATENÇÃO: Deseja realmente apagar o clube '" + nomeClube + "'? Essa ação não pode ser desfeita!")){
+        $.ajax({
+            type: "POST",
+            url: '/times/apagar_time.php',
+            data: { timeId: idTime, csrf_token: csrfTokenExclusao },
+            dataType: 'json',
+            success: function(data){
+                if(!data.success){
+                    $('#errorbox').html('<div class="alert alert-danger"><span class="closebtn" style="float: right; cursor: pointer; font-weight: bold;" onclick="$(this).parent().fadeOut();">&times;</span>Não foi possível apagar o clube. ' + (data.error || '') + '</div>');
+                    $('html, body').animate({ scrollTop: Math.max(0, $('#errorbox').offset().top - 80) }, 250);
+                } else {
+                    $('#errorbox').html('<div class="alert alert-success"><span class="closebtn" style="float: right; cursor: pointer; font-weight: bold;" onclick="$(this).parent().fadeOut();">&times;</span>Clube apagado com sucesso!</div>');
+                    setTimeout(function(){ location.reload(); }, 600);
+                }
+            },
+            error: function(xhr){
+                var msg = (xhr && xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : '';
+                $('#errorbox').html('<div class="alert alert-danger"><span class="closebtn" style="float: right; cursor: pointer; font-weight: bold;" onclick="$(this).parent().fadeOut();">&times;</span>Não foi possível apagar o clube. ' + msg + '</div>');
+                $('html, body').animate({ scrollTop: Math.max(0, $('#errorbox').offset().top - 80) }, 250);
+            }
+        });
+    }
 });
 
 $('.salvar').click(function(){
@@ -622,6 +662,7 @@ $('.salvar').click(function(){
         tbl_row.find('.mover').show();
         tbl_row.find('.editar').show();
         tbl_row.find('.exportar').show();
+        tbl_row.find('.apagar').show();
         tbl_row.find('.selecionar_liga').hide();
 
         var idNovaLiga = tbl_row.find('.selecionar_liga').val();
@@ -659,6 +700,7 @@ $('.salvar').click(function(){
         tbl_row.find('.editar').show();
         tbl_row.find('.mover').show();
         tbl_row.find('.exportar').show();
+        tbl_row.find('.apagar').show();
 
         var nomeTime = tbl_row.find('#nom' + idTime).text().trim();
         var pais = tbl_row.data('pais');

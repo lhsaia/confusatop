@@ -19,6 +19,7 @@ class Clima{
     public $hemisferio;
     public $pais;
     public $externalID;
+    public $ultimo_erro = '';
 
     public function __construct($db){
         $this->conn = $db;
@@ -168,24 +169,32 @@ return $num;
     function apagar($idApagar, $userId = 0, $username = ''){
         require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
 
+        $this->ultimo_erro = '';
         $idApagar = (int)$idApagar;
         if($idApagar <= 0){
+            $this->ultimo_erro = 'ID de clima inválido.';
             return false;
         }
 
         ensureLogExclusoesTable($this->conn);
 
-        $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
-        $stmtSnap->execute([$idApagar]);
-        $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
+        try {
+            $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
+            $stmtSnap->execute([$idApagar]);
+            $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
 
-        if($rowSnap){
-            registrarExclusaoAudit($this->conn, 'clima', $idApagar, $rowSnap['Nome'] ?? '', $rowSnap, $userId, $username);
+            if($rowSnap){
+                registrarExclusaoAudit($this->conn, 'clima', $idApagar, $rowSnap['Nome'] ?? '', $rowSnap, $userId, $username);
+            }
+
+            $query = "DELETE FROM " . $this->table_name . " WHERE ID = ?";
+            $stmt = $this->conn->prepare($query);
+            return $stmt->execute([$idApagar]);
+        } catch (\Throwable $e) {
+            $this->ultimo_erro = formatarErroExclusaoSql($e);
+            error_log("Erro ao apagar clima {$idApagar}: " . $e->getMessage());
+            return false;
         }
-
-        $query = "DELETE FROM " . $this->table_name . " WHERE ID = ?";
-        $stmt = $this->conn->prepare($query);
-        return $stmt->execute([$idApagar]);
     }
 
     //alterar clima

@@ -44,7 +44,7 @@ if (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true) {
                 $usuario->atualizarAlteracao($usuarioLogado);
                 $redirect = ($idLiga > 0) ? '/ligas/leaguestatus.php?league=' . $idLiga : '/usuario/meustimes.php';
             } else {
-                $error_msg = 'Falha ao apagar clube do banco de dados.';
+                $error_msg = 'Falha ao apagar clube do banco de dados' . (!empty($time->ultimo_erro) ? ': ' . $time->ultimo_erro : '.');
             }
         } else {
             $error_msg = !empty($check['motivo']) ? $check['motivo'] : 'O clube possui vínculos e não pode ser apagado.';

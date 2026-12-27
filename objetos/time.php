@@ -2393,12 +2393,15 @@ function readExtraInfo($id){
     function apagar($idClube, $userId = 0, $username = ''){
         require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
 
+        $this->ultimo_erro = '';
         $idClube = (int)$idClube;
         if($idClube <= 0){
+            $this->ultimo_erro = 'ID de clube inválido.';
             return false;
         }
 
         ensureLogExclusoesTable($this->conn);
+        $ch = new ClubeHistorico($this->conn);
 
         $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
         $stmtSnap->execute([$idClube]);
@@ -2428,7 +2431,6 @@ function readExtraInfo($id){
             $stmtTt->execute([$idClube, $idClube]);
 
             // 4.1. Limpar histórico de identidades do clube
-            $ch = new ClubeHistorico($this->conn);
             $ch->excluirPorClube($idClube);
 
             // 5. Excluir o registro do clube
@@ -2437,10 +2439,11 @@ function readExtraInfo($id){
 
             $this->conn->commit();
             return true;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             if($this->conn->inTransaction()){
                 $this->conn->rollBack();
             }
+            $this->ultimo_erro = formatarErroExclusaoSql($e);
             error_log("Erro ao apagar clube {$idClube}: " . $e->getMessage());
             return false;
         }

@@ -17,6 +17,7 @@ class Tecnico{
     public $externalID;
     public $idJogador;
     public $foto;
+    public $ultimo_erro = '';
     private static $schemaChecked = false;
 
     public function __construct($db){
@@ -370,8 +371,10 @@ class Tecnico{
     function apagar($idApagar, $userId = 0, $username = ''){
         require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
 
+        $this->ultimo_erro = '';
         $idApagar = (int)$idApagar;
         if($idApagar <= 0){
+            $this->ultimo_erro = 'ID de técnico inválido.';
             return false;
         }
 
@@ -402,10 +405,11 @@ class Tecnico{
 
             $this->conn->commit();
             return $ok;
-        } catch (Exception $e) {
+        } catch (\Throwable $e) {
             if($this->conn->inTransaction()){
                 $this->conn->rollBack();
             }
+            $this->ultimo_erro = formatarErroExclusaoSql($e);
             error_log("Erro ao apagar tecnico {$idApagar}: " . $e->getMessage());
             return false;
         }

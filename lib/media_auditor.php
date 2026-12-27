@@ -191,7 +191,9 @@ class MediaAuditor
                     ['competicao_lista', 'trofeu'],
                     ['liga', 'trofeu'],
                 ],
-                'secondary_sources' => [],
+                'secondary_sources' => [
+                    ['campeonatos_clube', 'trofeu'],
+                ],
                 'scan_sobre_texto' => true,
                 'scan_sqlite' => false,
                 'sqlite_columns' => [],
@@ -251,6 +253,22 @@ class MediaAuditor
                 'sqlite_columns' => ['Escudo', 'escudo'],
                 'whitelist' => ['0.png', 'placeholder.png'],
             ],
+            'avatars' => [
+                'key' => 'avatars',
+                'group' => 'futebol',
+                'label' => 'Avatares de Usuários',
+                'rel_dir' => 'images/avatars',
+                'web_prefix' => '/images/avatars/',
+                'db_source' => 'main',
+                'primary_sources' => [
+                    ['usuarios', 'avatar'],
+                ],
+                'secondary_sources' => [],
+                'scan_sobre_texto' => false,
+                'scan_sqlite' => false,
+                'sqlite_columns' => [],
+                'whitelist' => ['default-user.png', '0.png', 'placeholder.png'],
+            ],
 
             // ================= OCTAMOTOR =================
             'octa_car' => [
@@ -261,7 +279,7 @@ class MediaAuditor
                 'web_prefix' => '/octamotor/images/car/',
                 'db_source' => 'octamotor',
                 'primary_sources' => [
-                    ['car', 'car_picture'],
+                    ['car', 'picture'],
                 ],
                 'secondary_sources' => [],
                 'scan_sobre_texto' => false,
@@ -293,7 +311,7 @@ class MediaAuditor
                 'web_prefix' => '/octamotor/images/suit/',
                 'db_source' => 'octamotor',
                 'primary_sources' => [
-                    ['car', 'car_suit'],
+                    ['car', 'suit'],
                 ],
                 'secondary_sources' => [],
                 'scan_sobre_texto' => false,

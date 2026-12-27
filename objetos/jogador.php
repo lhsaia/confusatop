@@ -7,6 +7,7 @@ class Jogador{
 
     // object properties
     public $id;
+    public $ultimo_erro = '';
     public $nomeJogador;
     public $nascimento;
     public $mentalidade;
@@ -4066,8 +4067,10 @@ return $stmt;
             function apagar($idApagar, $userId = 0, $username = ''){
                 require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
 
+                $this->ultimo_erro = '';
                 $idApagar = (int)$idApagar;
                 if($idApagar <= 0){
+                    $this->ultimo_erro = 'ID de jogador inválido.';
                     return false;
                 }
 
@@ -4096,7 +4099,7 @@ return $stmt;
                     try {
                         $stmtTecUnlink = $this->conn->prepare("UPDATE tecnico SET id_jogador = NULL WHERE id_jogador = ?");
                         $stmtTecUnlink->execute([$idApagar]);
-                    } catch (Exception $e) {}
+                    } catch (\Throwable $e) {}
 
                     // Excluir o registro do jogador
                     $stmt = $this->conn->prepare("DELETE FROM " . $this->table_name . " WHERE ID = ?");
@@ -4104,10 +4107,11 @@ return $stmt;
 
                     $this->conn->commit();
                     return $ok;
-                } catch (Exception $e) {
+                } catch (\Throwable $e) {
                     if($this->conn->inTransaction()){
                         $this->conn->rollBack();
                     }
+                    $this->ultimo_erro = formatarErroExclusaoSql($e);
                     error_log("Erro ao apagar jogador {$idApagar}: " . $e->getMessage());
                     return false;
                 }
