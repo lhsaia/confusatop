@@ -1126,7 +1126,24 @@ body {
 }
 
 .league-purge-dialog {
-  max-width: 680px;
+  max-width: 720px;
+  max-height: 88vh;
+}
+
+.league-purge-dialog .season-modal-header,
+.league-purge-dialog .season-modal-footer {
+  flex-shrink: 0;
+}
+
+.league-purge-dialog .season-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  gap: 14px;
+}
+
+.league-purge-dialog .season-modal-body > * {
+  flex-shrink: 0;
 }
 
 .league-purge-kpis {
@@ -1140,6 +1157,10 @@ body {
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 10px;
   padding: 10px 12px;
+  min-height: 72px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .league-purge-kpi-label {
@@ -1179,11 +1200,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 175px;
+  flex-shrink: 0;
+  min-height: 80px;
+  max-height: 220px;
   overflow-y: auto;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 10px;
-  padding: 8px;
+  padding: 10px;
   background: #f8fafc;
 }
 
@@ -1192,7 +1215,10 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 10px;
+  flex-shrink: 0;
+  padding: 9px 12px;
+  min-height: 38px;
+  line-height: 1.35;
   background: #ffffff;
   border: 1px solid rgba(0, 0, 0, 0.06);
   border-radius: 8px;
@@ -1218,7 +1244,8 @@ body {
   background: #fef2f2;
   border: 1px solid rgba(220, 38, 38, 0.25);
   border-radius: 10px;
-  padding: 12px 14px;
+  flex-shrink: 0;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1234,7 +1261,10 @@ body {
 .league-purge-confirm-input {
   width: 100%;
   box-sizing: border-box;
+  min-height: 42px;
+  height: 42px;
   padding: 8px 12px;
+  line-height: 1.4;
   border: 1px solid rgba(220, 38, 38, 0.35);
   border-radius: 8px;
   font-size: 0.9rem;
