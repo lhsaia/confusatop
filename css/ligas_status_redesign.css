@@ -1092,3 +1092,203 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* ==========================================================================
+   Limpeza Recursiva da Liga (Admin)
+   ========================================================================== */
+.btn-limpar-liga-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  color: #ffffff !important;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  width: auto !important;
+  max-width: fit-content;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.22);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.btn-limpar-liga-admin:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(220, 38, 38, 0.32);
+}
+
+.btn-limpar-liga-admin .material-symbols-outlined {
+  font-size: 1.15rem;
+}
+
+.league-purge-dialog {
+  max-width: 680px;
+}
+
+.league-purge-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.league-purge-kpi {
+  background: #f8fafc;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.league-purge-kpi-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: #64748b;
+  font-weight: 700;
+}
+
+.league-purge-kpi-val {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin-top: 2px;
+}
+
+.league-purge-kpi-sub {
+  font-size: 0.74rem;
+  color: #64748b;
+}
+
+.league-purge-kpi.danger .league-purge-kpi-val { color: #dc2626; }
+.league-purge-kpi.ok .league-purge-kpi-val { color: #059669; }
+.league-purge-kpi.warn .league-purge-kpi-val { color: #d97706; }
+
+.league-purge-section-title {
+  font-family: 'Outfit', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 4px 0 0 0;
+}
+
+.league-purge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 175px;
+  overflow-y: auto;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+  padding: 8px;
+  background: #f8fafc;
+}
+
+.league-purge-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  border-radius: 8px;
+  font-size: 0.83rem;
+}
+
+.league-purge-item-name {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.league-purge-item-meta {
+  font-size: 0.76rem;
+  color: #64748b;
+  text-align: right;
+}
+
+.league-purge-item.blocked .league-purge-item-meta {
+  color: #b45309;
+}
+
+.league-purge-confirm-box {
+  background: #fef2f2;
+  border: 1px solid rgba(220, 38, 38, 0.25);
+  border-radius: 10px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.league-purge-confirm-box label {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #991b1b;
+  margin: 0;
+}
+
+.league-purge-confirm-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid rgba(220, 38, 38, 0.35);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.league-purge-btn-danger,
+.league-purge-btn-cancel {
+  width: auto !important;
+  max-width: fit-content;
+  flex-shrink: 0;
+}
+
+.league-purge-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: none;
+  background: #dc2626;
+  color: #ffffff;
+  font-family: 'Outfit', sans-serif;
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.league-purge-btn-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.league-purge-report-box {
+  background: #f0fdf4;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 0.88rem;
+  color: #065f46;
+}
+
+@media (max-width: 768px) {
+  .btn-limpar-liga-admin,
+  .league-purge-btn-danger,
+  .league-purge-btn-cancel {
+    width: auto !important;
+    max-width: fit-content;
+  }
+
+  .league-purge-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

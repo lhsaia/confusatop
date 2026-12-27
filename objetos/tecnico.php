@@ -19,6 +19,7 @@ class Tecnico{
     public $foto;
     public $ultimo_erro = '';
     private static $schemaChecked = false;
+    private static $db3TecnicosCache = [];
 
     public function __construct($db){
         $this->conn = $db;
@@ -245,48 +246,12 @@ class Tecnico{
             }
 
             // 3. Participação em elencos de competições SQLite (.db3)
-            if($sqliteDir === null || $sqliteDir === ''){
-                $sqliteDir = dirname(__DIR__) . '/competicoes/databases';
+            $db3Info = $this->getTecnicosEmDb3($sqliteDir);
+            if (empty($db3Info['ok'])) {
+                return ['pode' => false, 'motivo' => $db3Info['motivo']];
             }
-            if(is_dir($sqliteDir)){
-                $files = glob(rtrim(str_replace('\\', '/', $sqliteDir), '/') . '/*-database.db3');
-                if($files === false){
-                    return ['pode' => false, 'motivo' => 'Falha ao consultar bancos de competições (.db3) para o técnico.'];
-                }
-                if(!empty($files)){
-                    if(!in_array('sqlite', PDO::getAvailableDrivers(), true)){
-                        return ['pode' => false, 'motivo' => 'Driver SQLite indisponível para validar vínculos do técnico em competições.'];
-                    }
-                    foreach($files as $file){
-                        $pdo = new PDO('sqlite:' . $file);
-                        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-                        $tblStmt = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND LOWER(name) = 'elenco' LIMIT 1");
-                        $tblName = $tblStmt ? $tblStmt->fetchColumn() : false;
-                        if(!$tblName){
-                            $pdo = null;
-                            continue;
-                        }
-                        $colStmt = $pdo->query('PRAGMA table_info("' . str_replace('"', '', (string)$tblName) . '")');
-                        $tecCol = null;
-                        if($colStmt){
-                            while($cRow = $colStmt->fetch(PDO::FETCH_ASSOC)){
-                                if(strtolower((string)$cRow['name']) === 'tecnico'){
-                                    $tecCol = (string)$cRow['name'];
-                                    break;
-                                }
-                            }
-                        }
-                        if($tecCol !== null){
-                            $chkStmt = $pdo->prepare('SELECT 1 FROM "' . str_replace('"', '', (string)$tblName) . '" WHERE "' . str_replace('"', '', $tecCol) . '" = ? LIMIT 1');
-                            $chkStmt->execute([$idTecnico]);
-                            if($chkStmt->fetchColumn() !== false){
-                                $pdo = null;
-                                return ['pode' => false, 'motivo' => 'O técnico está inscrito no elenco de uma ou mais competições (.db3).'];
-                            }
-                        }
-                        $pdo = null;
-                    }
-                }
+            if (!empty($db3Info['ids'][$idTecnico])) {
+                return ['pode' => false, 'motivo' => 'O técnico está inscrito no elenco de uma ou mais competições (.db3).'];
             }
 
             return ['pode' => true, 'motivo' => ''];
@@ -294,6 +259,81 @@ class Tecnico{
             error_log("Erro ao verificar travas do tecnico {$idTecnico}: " . $e->getMessage());
             return ['pode' => false, 'motivo' => 'Não foi possível validar as dependências do técnico com segurança.'];
         }
+    }
+
+    private function getTecnicosEmDb3($sqliteDir = null){
+        if ($sqliteDir === null || $sqliteDir === '') {
+            $sqliteDir = dirname(__DIR__) . '/competicoes/databases';
+        }
+        $normDir = rtrim(str_replace('\\', '/', $sqliteDir), '/');
+        if (isset(self::$db3TecnicosCache[$normDir])) {
+            return self::$db3TecnicosCache[$normDir];
+        }
+
+        $res = ['ok' => true, 'ids' => [], 'motivo' => ''];
+        if (!is_dir($normDir)) {
+            self::$db3TecnicosCache[$normDir] = $res;
+            return $res;
+        }
+
+        $files = glob($normDir . '/*-database.db3');
+        if ($files === false) {
+            $res = ['ok' => false, 'ids' => [], 'motivo' => 'Falha ao consultar bancos de competições (.db3) para o técnico.'];
+            self::$db3TecnicosCache[$normDir] = $res;
+            return $res;
+        }
+
+        if (!empty($files)) {
+            if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+                $res = ['ok' => false, 'ids' => [], 'motivo' => 'Driver SQLite indisponível para validar vínculos do técnico em competições.'];
+                self::$db3TecnicosCache[$normDir] = $res;
+                return $res;
+            }
+
+            try {
+                foreach ($files as $file) {
+                    $pdo = new PDO('sqlite:' . $file);
+                    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+                    $tblStmt = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND LOWER(name) = 'elenco' LIMIT 1");
+                    $tblName = $tblStmt ? $tblStmt->fetchColumn() : false;
+                    if (!$tblName) {
+                        $pdo = null;
+                        continue;
+                    }
+
+                    $colStmt = $pdo->query('PRAGMA table_info("' . str_replace('"', '', (string)$tblName) . '")');
+                    $tecCol = null;
+                    if ($colStmt) {
+                        while ($cRow = $colStmt->fetch(PDO::FETCH_ASSOC)) {
+                            if (strtolower((string)$cRow['name']) === 'tecnico') {
+                                $tecCol = (string)$cRow['name'];
+                                break;
+                            }
+                        }
+                    }
+                    if ($tecCol !== null) {
+                        $qTbl = '"' . str_replace('"', '', (string)$tblName) . '"';
+                        $qCol = '"' . str_replace('"', '', $tecCol) . '"';
+                        $rowsStmt = $pdo->query("SELECT DISTINCT {$qCol} AS tec_id FROM {$qTbl} WHERE {$qCol} IS NOT NULL AND {$qCol} > 0");
+                        if ($rowsStmt) {
+                            while ($r = $rowsStmt->fetch(PDO::FETCH_ASSOC)) {
+                                $tid = (int)$r['tec_id'];
+                                if ($tid > 0) {
+                                    $res['ids'][$tid] = true;
+                                }
+                            }
+                        }
+                    }
+                    $pdo = null;
+                }
+            } catch (Exception $e) {
+                error_log("Erro ao ler bancos .db3 de tecnicos em {$normDir}: " . $e->getMessage());
+                $res = ['ok' => false, 'ids' => [], 'motivo' => 'Não foi possível validar as dependências do técnico nos bancos .db3 com segurança.'];
+            }
+        }
+
+        self::$db3TecnicosCache[$normDir] = $res;
+        return $res;
     }
 
     function possivelApagarDetalhado($idTecnico, $sqliteDir = null){

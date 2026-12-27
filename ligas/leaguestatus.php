@@ -86,6 +86,7 @@ $isOwnerOrAdmin = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true
     (isset($_SESSION['user_id']) && (int)$_SESSION['user_id'] === (int)$idDonoPais) ||
     (!empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] === 1)
 ));
+$isAdminOnly = (isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true && !empty($_SESSION['admin_status']) && (int)$_SESSION['admin_status'] === 1);
 
 if ($isOwnerOrAdmin) {
     require_once $_SERVER['DOCUMENT_ROOT'] . '/lib/exclusao_audit.php';
@@ -131,12 +132,20 @@ $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
                 <h3 style="margin: 4px 0 0 0; font-size: 1rem;"><a href="paisstatus.php?country=<?php echo $idPais; ?>" style="color: #0284c7; text-decoration: none; font-weight: 600;"><?php echo htmlspecialchars((string)$pais_liga); ?></a> - Tier <?php echo $tier_liga; ?><?php if(!empty($limite_idade_liga)) echo " • <span style='background: rgba(2, 132, 199, 0.1); color: #0284c7; font-weight: 600; padding: 2px 8px; border-radius: 4px; font-size: 0.85rem;'>Sub-" . htmlspecialchars((string)$limite_idade_liga) . "</span>"; ?></h3>
             </div>
         </div>
-        <?php if($canCreateFromLeague): ?>
+        <?php if($canCreateFromLeague || $isAdminOnly): ?>
             <div class="header-actions-container">
-                <a href="/competicoes/criar_competicao.php?from_liga=<?php echo $idLiga; ?>" class="btn-montar-campeonato" title="Criar uma nova competição já preenchida com todos os times desta liga">
-                    <span class="material-symbols-outlined">emoji_events</span>
-                    <span>Montar Campeonato</span>
-                </a>
+                <?php if($canCreateFromLeague): ?>
+                    <a href="/competicoes/criar_competicao.php?from_liga=<?php echo $idLiga; ?>" class="btn-montar-campeonato" title="Criar uma nova competição já preenchida com todos os times desta liga">
+                        <span class="material-symbols-outlined">emoji_events</span>
+                        <span>Montar Campeonato</span>
+                    </a>
+                <?php endif; ?>
+                <?php if($isAdminOnly): ?>
+                    <button type="button" id="btnLimparLigaAdmin" class="btn-limpar-liga-admin" title="Analisar e apagar recursivamente os clubes elegíveis desta liga (Admin)">
+                        <span class="material-symbols-outlined">delete_sweep</span>
+                        <span>Limpar Times Elegíveis</span>
+                    </button>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
     </div>
@@ -525,6 +534,34 @@ $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
             <button type="button" class="season-modal-btn-save" id="btn-confirmar-vincular-temporadas" disabled>
                 <span class="material-symbols-outlined">check</span>
                 <span>Vincular Selecionadas</span>
+            </button>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+<?php if ($isAdminOnly): ?>
+<div id="modalLimparLigaAdmin" class="season-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="modal-limpar-liga-titulo">
+    <div class="season-modal-dialog league-purge-dialog">
+        <div class="season-modal-header">
+            <h3 id="modal-limpar-liga-titulo">
+                <span class="material-symbols-outlined" style="color: #dc2626;">delete_sweep</span>
+                Limpeza Recursiva da Liga (Admin)
+            </h3>
+            <button type="button" class="season-modal-close" id="btnFecharLimparLiga" aria-label="Fechar">&times;</button>
+        </div>
+        <div class="season-modal-body" id="limparLigaBody">
+            <div class="season-candidates-loading">Analisando clubes, jogadores e técnicos desta liga...</div>
+        </div>
+        <div class="season-modal-footer">
+            <button type="button" class="season-modal-btn-cancel league-purge-btn-cancel" id="btnCancelarLimparLiga">Cancelar</button>
+            <button type="button" class="league-purge-btn-danger" id="btnExecutarLimparLiga" disabled>
+                <span class="material-symbols-outlined">delete_forever</span>
+                <span>Executar Exclusão</span>
+            </button>
+            <button type="button" class="season-modal-btn-save" id="btnFecharAtualizarLimparLiga" style="display: none;">
+                <span class="material-symbols-outlined">refresh</span>
+                <span>Fechar e Atualizar</span>
             </button>
         </div>
     </div>
@@ -1211,6 +1248,164 @@ $('.salvar').click(function(){
             alert('Erro ao comunicar com o servidor.');
         });
     });
+
+    <?php if ($isAdminOnly): ?>
+    function escLigaHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    var previewLigaData = null;
+
+    function fecharModalLimparLiga() {
+        $('#modalLimparLigaAdmin').fadeOut(150);
+    }
+
+    $('#btnFecharLimparLiga, #btnCancelarLimparLiga').on('click', fecharModalLimparLiga);
+    $('#modalLimparLigaAdmin').on('click', function(e) {
+        if (e.target === this) {
+            fecharModalLimparLiga();
+        }
+    });
+
+    $('#btnFecharAtualizarLimparLiga').on('click', function() {
+        location.reload();
+    });
+
+    $('#btnLimparLigaAdmin').on('click', function() {
+        previewLigaData = null;
+        $('#btnExecutarLimparLiga').show().prop('disabled', true);
+        $('#btnCancelarLimparLiga').show();
+        $('#btnFecharAtualizarLimparLiga').hide();
+        $('#limparLigaBody').html('<div class="season-candidates-loading">Analisando clubes, contratos, estatísticas e bancos .db3 da liga...</div>');
+        $('#modalLimparLigaAdmin').fadeIn(150);
+
+        $.ajax({
+            url: '/ligas/apagar_times_liga.php',
+            type: 'GET',
+            dataType: 'json',
+            data: { action: 'preview', ligaId: <?php echo (int)$idLiga; ?> }
+        }).done(function(res) {
+            if (!res || !res.success) {
+                $('#limparLigaBody').html('<div class="alert alert-danger" style="margin:0;">' + escLigaHtml((res && res.error) || 'Falha ao analisar liga.') + '</div>');
+                return;
+            }
+            previewLigaData = res;
+            var html = '';
+            html += '<p class="season-modal-desc">Prévia da limpeza recursiva na liga <strong>' + escLigaHtml(res.liga_nome) + '</strong> (' + res.total_clubes + ' clubes no total). Apenas clubes sem partidas, competições, financeiro ou transferências e seus jogadores/técnicos exclusivos sem histórico serão removidos.</p>';
+
+            html += '<div class="league-purge-kpis">';
+            html += '<div class="league-purge-kpi danger"><div class="league-purge-kpi-label">Clubes a Apagar</div><div class="league-purge-kpi-val">' + res.clubes_elegiveis_count + '</div><div class="league-purge-kpi-sub">de ' + res.total_clubes + '</div></div>';
+            html += '<div class="league-purge-kpi warn"><div class="league-purge-kpi-label">Clubes Protegidos</div><div class="league-purge-kpi-val">' + res.clubes_bloqueados_count + '</div><div class="league-purge-kpi-sub">preservados</div></div>';
+            html += '<div class="league-purge-kpi"><div class="league-purge-kpi-label">Jogadores</div><div class="league-purge-kpi-val">' + res.jogadores_apagar_count + '</div><div class="league-purge-kpi-sub">' + res.jogadores_preservar_count + ' preservados</div></div>';
+            html += '<div class="league-purge-kpi"><div class="league-purge-kpi-label">Técnicos</div><div class="league-purge-kpi-val">' + res.tecnicos_apagar_count + '</div><div class="league-purge-kpi-sub">' + res.tecnicos_preservar_count + ' preservados</div></div>';
+            html += '</div>';
+
+            if (res.clubes_elegiveis && res.clubes_elegiveis.length > 0) {
+                html += '<div class="league-purge-section-title">Clubes elegíveis para exclusão (' + res.clubes_elegiveis.length + ')</div>';
+                html += '<div class="league-purge-list">';
+                res.clubes_elegiveis.forEach(function(c) {
+                    html += '<div class="league-purge-item">';
+                    html += '<span class="league-purge-item-name">' + escLigaHtml(c.nome) + '</span>';
+                    html += '<span class="league-purge-item-meta">' + c.jogadores_apagar + ' jog. apagar (' + c.jogadores_preservar + ' pres.) • ' + c.tecnicos_apagar + ' téc. apagar (' + c.tecnicos_preservar + ' pres.)</span>';
+                    html += '</div>';
+                });
+                html += '</div>';
+            } else {
+                html += '<div class="alert alert-info" style="margin:0;">Nenhum clube desta liga atende às travas para exclusão no momento.</div>';
+            }
+
+            if (res.clubes_bloqueados && res.clubes_bloqueados.length > 0) {
+                html += '<div class="league-purge-section-title">Clubes protegidos / bloqueados (' + res.clubes_bloqueados.length + ')</div>';
+                html += '<div class="league-purge-list">';
+                res.clubes_bloqueados.forEach(function(b) {
+                    html += '<div class="league-purge-item blocked">';
+                    html += '<span class="league-purge-item-name">' + escLigaHtml(b.nome) + '</span>';
+                    html += '<span class="league-purge-item-meta">' + escLigaHtml(b.motivo) + '</span>';
+                    html += '</div>';
+                });
+                html += '</div>';
+            }
+
+            if (res.clubes_elegiveis_count > 0) {
+                html += '<div class="league-purge-confirm-box">';
+                html += '<label for="inputConfirmLimparLiga">Para confirmar a exclusão permanente dos ' + res.clubes_elegiveis_count + ' clubes elegíveis e seus atletas/técnicos exclusivos, digite <strong>APAGAR</strong>:</label>';
+                html += '<input type="text" id="inputConfirmLimparLiga" class="league-purge-confirm-input" placeholder="APAGAR" autocomplete="off">';
+                html += '</div>';
+            }
+
+            $('#limparLigaBody').html(html);
+
+            $('#inputConfirmLimparLiga').on('input', function() {
+                var ok = (previewLigaData && previewLigaData.clubes_elegiveis_count > 0 && $(this).val().trim() === 'APAGAR');
+                $('#btnExecutarLimparLiga').prop('disabled', !ok);
+            });
+        }).fail(function(xhr) {
+            var msg = (xhr && xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : 'Erro de conexão ao consultar a prévia.';
+            $('#limparLigaBody').html('<div class="alert alert-danger" style="margin:0;">' + escLigaHtml(msg) + '</div>');
+        });
+    });
+
+    $('#btnExecutarLimparLiga').on('click', function() {
+        var confirmVal = ($('#inputConfirmLimparLiga').val() || '').trim();
+        if (confirmVal !== 'APAGAR') {
+            return;
+        }
+        var $btn = $(this);
+        $btn.prop('disabled', true);
+        $('#btnCancelarLimparLiga').prop('disabled', true);
+
+        $.ajax({
+            url: '/ligas/apagar_times_liga.php',
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                action: 'execute',
+                ligaId: <?php echo (int)$idLiga; ?>,
+                confirm_text: 'APAGAR',
+                csrf_token: csrfTokenExclusao
+            }
+        }).done(function(res) {
+            if (!res || !res.success) {
+                alert((res && res.error) || 'Não foi possível executar a limpeza.');
+                $btn.prop('disabled', false);
+                $('#btnCancelarLimparLiga').prop('disabled', false);
+                return;
+            }
+
+            var rep = '';
+            rep += '<div class="league-purge-report-box">';
+            rep += '<strong>Limpeza concluída na liga ' + escLigaHtml(res.liga_nome) + ':</strong><br>';
+            rep += '• Clubes apagados: <strong>' + res.clubes_apagados_count + '</strong> (bloqueados: ' + res.clubes_bloqueados_count + ', erros: ' + res.clubes_erro_count + ')<br>';
+            rep += '• Jogadores exclusivos apagados: <strong>' + res.jogadores_apagados_count + '</strong> (preservados: ' + res.jogadores_preservados_count + ')<br>';
+            rep += '• Técnicos exclusivos apagados: <strong>' + res.tecnicos_apagados_count + '</strong> (preservados: ' + res.tecnicos_preservados_count + ')';
+            rep += '</div>';
+
+            if (res.erros_detalhes && res.erros_detalhes.length > 0) {
+                rep += '<div class="league-purge-section-title">Detalhes de erros</div>';
+                rep += '<div class="league-purge-list">';
+                res.erros_detalhes.forEach(function(err) {
+                    rep += '<div class="league-purge-item blocked"><span class="league-purge-item-meta" style="text-align:left;">' + escLigaHtml(err) + '</span></div>';
+                });
+                rep += '</div>';
+            }
+
+            $('#limparLigaBody').html(rep);
+            $('#btnExecutarLimparLiga').hide();
+            $('#btnCancelarLimparLiga').hide().prop('disabled', false);
+            $('#btnFecharAtualizarLimparLiga').show();
+        }).fail(function(xhr) {
+            var msg = (xhr && xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : 'Erro de conexão durante a limpeza.';
+            alert(msg);
+            $btn.prop('disabled', false);
+            $('#btnCancelarLimparLiga').prop('disabled', false);
+        });
+    });
+    <?php endif; ?>
 
 });
 </script>
