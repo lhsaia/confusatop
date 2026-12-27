@@ -1492,7 +1492,10 @@ function readInfo($id){
     }
 
     function ultimasTransferencias($from_record_num, $records_per_page){
-        $query = "SELECT j.Sexo as sexo, j.id as id, j.Nome as nomeJogador, s.Nome as posicaoBase, j.StringPosicoes as stringPosicoes, j.Pais as nacionalidade, p.Bandeira as bandeiraJogador, FLOOR(DATEDIFF(t.data,j.Nascimento)/365) as idade, c.Nome as clubeOrigem, d.Nome as clubeDestino, t.data, c.Pais as paisClubeOrigem, q.Bandeira as bandeiraClubeOrigem, d.Pais as paisClubeDestino, r.Bandeira as bandeiraClubeDestino, l.Nome as ligaOrigem, m.Nome as ligaDestino, c.Escudo as escudoOrigem, d.Escudo as escudoDestino, t.clubeOrigem as idClubeOrigem, t.clubeDestino as idClubeDestino, l.ID as idLigaOrigem, m.ID as idLigaDestino, CASE WHEN t.clubeOrigem = 0 OR t.clubeDestino = 0 THEN 0 ELSE t.valor END as valor
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+        ensureTransferSnapshotColumns($this->conn);
+
+        $query = "SELECT j.Sexo as sexo, COALESCE(j.id, 0) as id, COALESCE(j.Nome, t.jogador_nome, 'Jogador excluído') as nomeJogador, s.Nome as posicaoBase, j.StringPosicoes as stringPosicoes, COALESCE(j.Pais, 0) as nacionalidade, p.Bandeira as bandeiraJogador, FLOOR(DATEDIFF(t.data,j.Nascimento)/365) as idade, COALESCE(c.Nome, t.clube_origem_nome, 'Clube extinto') as clubeOrigem, COALESCE(d.Nome, t.clube_destino_nome, 'Clube extinto') as clubeDestino, t.data, c.Pais as paisClubeOrigem, q.Bandeira as bandeiraClubeOrigem, d.Pais as paisClubeDestino, r.Bandeira as bandeiraClubeDestino, l.Nome as ligaOrigem, m.Nome as ligaDestino, COALESCE(c.Escudo, '0.png') as escudoOrigem, COALESCE(d.Escudo, '0.png') as escudoDestino, t.clubeOrigem as idClubeOrigem, t.clubeDestino as idClubeDestino, l.ID as idLigaOrigem, m.ID as idLigaDestino, CASE WHEN t.clubeOrigem = 0 OR t.clubeDestino = 0 THEN 0 ELSE t.valor END as valor
         FROM transferencias t
         LEFT JOIN jogador j ON t.jogador = j.ID
         LEFT JOIN paises p ON j.Pais = p.ID
@@ -1513,7 +1516,10 @@ function readInfo($id){
     }
 
     function maioresTransferencias($from_record_num, $records_per_page){
-        $query = "SELECT j.Sexo as sexo, j.id as id, j.Nome as nomeJogador, s.Nome as posicaoBase, j.StringPosicoes as stringPosicoes, j.Pais as nacionalidade, p.Bandeira as bandeiraJogador, FLOOR(DATEDIFF(t.data,j.Nascimento)/365) as idade, c.Nome as clubeOrigem, d.Nome as clubeDestino, t.data, c.Pais as paisClubeOrigem, q.Bandeira as bandeiraClubeOrigem, d.Pais as paisClubeDestino, r.Bandeira as bandeiraClubeDestino, l.Nome as ligaOrigem, m.Nome as ligaDestino, c.Escudo as escudoOrigem, d.Escudo as escudoDestino, t.clubeOrigem as idClubeOrigem, t.clubeDestino as idClubeDestino, l.ID as idLigaOrigem, m.ID as idLigaDestino, CASE WHEN t.clubeOrigem = 0 OR t.clubeDestino = 0 THEN 0 ELSE t.valor END as valor
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+        ensureTransferSnapshotColumns($this->conn);
+
+        $query = "SELECT j.Sexo as sexo, COALESCE(j.id, 0) as id, COALESCE(j.Nome, t.jogador_nome, 'Jogador excluído') as nomeJogador, s.Nome as posicaoBase, j.StringPosicoes as stringPosicoes, COALESCE(j.Pais, 0) as nacionalidade, p.Bandeira as bandeiraJogador, FLOOR(DATEDIFF(t.data,j.Nascimento)/365) as idade, COALESCE(c.Nome, t.clube_origem_nome, 'Clube extinto') as clubeOrigem, COALESCE(d.Nome, t.clube_destino_nome, 'Clube extinto') as clubeDestino, t.data, c.Pais as paisClubeOrigem, q.Bandeira as bandeiraClubeOrigem, d.Pais as paisClubeDestino, r.Bandeira as bandeiraClubeDestino, l.Nome as ligaOrigem, m.Nome as ligaDestino, COALESCE(c.Escudo, '0.png') as escudoOrigem, COALESCE(d.Escudo, '0.png') as escudoDestino, t.clubeOrigem as idClubeOrigem, t.clubeDestino as idClubeDestino, l.ID as idLigaOrigem, m.ID as idLigaDestino, CASE WHEN t.clubeOrigem = 0 OR t.clubeDestino = 0 THEN 0 ELSE t.valor END as valor
         FROM transferencias t
         LEFT JOIN jogador j ON t.jogador = j.ID
         LEFT JOIN paises p ON j.Pais = p.ID
@@ -1533,11 +1539,14 @@ function readInfo($id){
     }
 
     function todasTransferenciasUsuario($from_record_num, $records_per_page, $userId){
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+        ensureTransferSnapshotColumns($this->conn);
+
         $userId = (int)$userId;
         $from = (int)$from_record_num;
         $records = (int)$records_per_page;
 
-        $query = "SELECT j.Sexo as sexo, j.id as id, j.Nome as nomeJogador, s.Nome as posicaoBase, j.StringPosicoes as stringPosicoes, j.Pais as nacionalidade, p.Bandeira as bandeiraJogador, FLOOR(DATEDIFF(t.data,j.Nascimento)/365) as idade, c.Nome as clubeOrigem, d.Nome as clubeDestino, t.data, c.Pais as paisClubeOrigem, q.Bandeira as bandeiraClubeOrigem, d.Pais as paisClubeDestino, r.Bandeira as bandeiraClubeDestino, l.Nome as ligaOrigem, m.Nome as ligaDestino, c.Escudo as escudoOrigem, d.Escudo as escudoDestino, t.clubeOrigem as idClubeOrigem, t.clubeDestino as idClubeDestino, l.ID as idLigaOrigem, m.ID as idLigaDestino, CASE WHEN t.clubeOrigem = 0 OR t.clubeDestino = 0 THEN 0 ELSE t.valor END as valor, t.emprestimo, q.dono as donoOrigem, r.dono as donoDestino, p.dono as donoJogador
+        $query = "SELECT j.Sexo as sexo, COALESCE(j.id, 0) as id, COALESCE(j.Nome, t.jogador_nome, 'Jogador excluído') as nomeJogador, s.Nome as posicaoBase, j.StringPosicoes as stringPosicoes, COALESCE(j.Pais, 0) as nacionalidade, p.Bandeira as bandeiraJogador, FLOOR(DATEDIFF(t.data,j.Nascimento)/365) as idade, COALESCE(c.Nome, t.clube_origem_nome, 'Clube extinto') as clubeOrigem, COALESCE(d.Nome, t.clube_destino_nome, 'Clube extinto') as clubeDestino, t.data, c.Pais as paisClubeOrigem, q.Bandeira as bandeiraClubeOrigem, d.Pais as paisClubeDestino, r.Bandeira as bandeiraClubeDestino, l.Nome as ligaOrigem, m.Nome as ligaDestino, COALESCE(c.Escudo, '0.png') as escudoOrigem, COALESCE(d.Escudo, '0.png') as escudoDestino, t.clubeOrigem as idClubeOrigem, t.clubeDestino as idClubeDestino, l.ID as idLigaOrigem, m.ID as idLigaDestino, CASE WHEN t.clubeOrigem = 0 OR t.clubeDestino = 0 THEN 0 ELSE t.valor END as valor, t.emprestimo, q.dono as donoOrigem, r.dono as donoDestino, p.dono as donoJogador
         FROM transferencias t
         LEFT JOIN jogador j ON t.jogador = j.ID
         LEFT JOIN paises p ON j.Pais = p.ID
@@ -1854,13 +1863,16 @@ function readInfo($id){
     //ler todos os jogadores para o quadro - versão para página com Ajax
     function readAllAjax($item_pesquisado, $dono = null){
 		$item_pesquisado = htmlspecialchars(strip_tags($item_pesquisado));
-		$dono = $dono !== null ? htmlspecialchars(strip_tags((string)$dono)) : null;
+		$dono = ($dono !== null && $dono !== '') ? (int)$dono : null;
         new ClubeHistorico($this->conn);
 
         //ver se é por dono ou geral
         if($dono === null){
             $sub_query_inicio = "SELECT * FROM (";
             $sub_query_fim = ") t1 WHERE (Nome LIKE ? OR TresLetras LIKE ? OR EXISTS (SELECT 1 FROM clube_historico ch WHERE ch.clube_id = t1.id AND (ch.nome LIKE ? OR ch.sigla LIKE ?))) LIMIT 150";
+        } else if($dono === 0){
+            $sub_query_inicio = "SELECT * FROM (";
+            $sub_query_fim = ") t1 WHERE (idDonoPais = 0 OR idDonoPais IS NULL) AND status = 0 AND (Nome LIKE ? OR TresLetras LIKE ? OR EXISTS (SELECT 1 FROM clube_historico ch WHERE ch.clube_id = t1.id AND (ch.nome LIKE ? OR ch.sigla LIKE ?))) ORDER BY Nome ASC LIMIT 150";
         } else {
             $sub_query_inicio = "SELECT * FROM (";
             $sub_query_fim = ") t1 WHERE idDonoPais = ? AND status = 0 AND (Nome LIKE ? OR TresLetras LIKE ? OR EXISTS (SELECT 1 FROM clube_historico ch WHERE ch.clube_id = t1.id AND (ch.nome LIKE ? OR ch.sigla LIKE ?))) ORDER BY Nome ASC LIMIT 150";
@@ -1880,7 +1892,7 @@ function readInfo($id){
 $stmt = $this->conn->prepare( $query );
 $item_pesquisado = "%" . $item_pesquisado . "%";
 	
-if($dono === null){
+if($dono === null || $dono === 0){
 	$stmt->bindParam(1, $item_pesquisado);
 	$stmt->bindParam(2, $item_pesquisado);
 	$stmt->bindParam(3, $item_pesquisado);
@@ -2345,21 +2357,7 @@ function readExtraInfo($id){
             return ['pode' => false, 'motivo' => 'O clube está inscrito em competições ativas ou históricas.'];
         }
 
-        // 4. Verificar histórico de transferências concluídas de jogadores entre clubes
-        $stmtTransf = $this->conn->prepare("SELECT COUNT(*) FROM transferencias WHERE (clubeOrigem = ? OR clubeDestino = ?) AND clubeOrigem <> 0 AND clubeDestino <> 0 AND clubeOrigem <> clubeDestino AND status_execucao = 1");
-        $stmtTransf->execute([$idClube, $idClube]);
-        if((int)$stmtTransf->fetchColumn() > 0){
-            return ['pode' => false, 'motivo' => 'O clube possui transferências de jogadores com outros clubes concluídas no mercado.'];
-        }
-
-        // 5. Verificar histórico de transferências concluídas de técnicos entre clubes
-        $stmtTransfTec = $this->conn->prepare("SELECT COUNT(*) FROM transferencias_tecnico WHERE (clubeOrigem = ? OR clubeDestino = ?) AND clubeOrigem <> 0 AND clubeDestino <> 0 AND clubeOrigem <> clubeDestino AND status_execucao = 1");
-        $stmtTransfTec->execute([$idClube, $idClube]);
-        if((int)$stmtTransfTec->fetchColumn() > 0){
-            return ['pode' => false, 'motivo' => 'O clube possui transferências de técnicos com outros clubes concluídas no mercado.'];
-        }
-
-        // 6. Verificar movimentações financeiras
+        // 4. Verificar movimentações financeiras
         $stmtFin = $this->conn->prepare("SELECT COUNT(*) FROM financeiro WHERE time = ?");
         $stmtFin->execute([$idClube]);
         if((int)$stmtFin->fetchColumn() > 0){
@@ -2401,11 +2399,13 @@ function readExtraInfo($id){
         }
 
         ensureLogExclusoesTable($this->conn);
+        ensureTransferSnapshotColumns($this->conn);
         $ch = new ClubeHistorico($this->conn);
 
         $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
         $stmtSnap->execute([$idClube]);
         $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
+        $nomeClubeSnap = ($rowSnap && trim((string)($rowSnap['Nome'] ?? '')) !== '') ? trim((string)$rowSnap['Nome']) : ('Clube #' . $idClube);
 
         try {
             $this->conn->beginTransaction();
@@ -2422,13 +2422,21 @@ function readExtraInfo($id){
             $stmtCt = $this->conn->prepare("DELETE FROM contratos_tecnico WHERE clube = ?");
             $stmtCt->execute([$idClube]);
 
-            // 3. Limpar registros de transferências e propostas de jogadores deste clube
-            $stmtTj = $this->conn->prepare("DELETE FROM transferencias WHERE clubeOrigem = ? OR clubeDestino = ?");
-            $stmtTj->execute([$idClube, $idClube]);
+            // 3. Preservar transferências concluídas de jogadores com snapshot de nome (sentinela -1) e limpar propostas não executadas
+            $stmtTjOrig = $this->conn->prepare("UPDATE transferencias SET clube_origem_nome = COALESCE(clube_origem_nome, ?), clubeOrigem = -1 WHERE clubeOrigem = ? AND status_execucao = 1");
+            $stmtTjOrig->execute([$nomeClubeSnap, $idClube]);
+            $stmtTjDest = $this->conn->prepare("UPDATE transferencias SET clube_destino_nome = COALESCE(clube_destino_nome, ?), clubeDestino = -1 WHERE clubeDestino = ? AND status_execucao = 1");
+            $stmtTjDest->execute([$nomeClubeSnap, $idClube]);
+            $stmtTjDel = $this->conn->prepare("DELETE FROM transferencias WHERE (clubeOrigem = ? OR clubeDestino = ?) AND status_execucao <> 1");
+            $stmtTjDel->execute([$idClube, $idClube]);
 
-            // 4. Limpar registros de transferências e propostas de técnicos deste clube
-            $stmtTt = $this->conn->prepare("DELETE FROM transferencias_tecnico WHERE clubeOrigem = ? OR clubeDestino = ?");
-            $stmtTt->execute([$idClube, $idClube]);
+            // 4. Preservar transferências concluídas de técnicos com snapshot de nome (sentinela -1) e limpar propostas não executadas
+            $stmtTtOrig = $this->conn->prepare("UPDATE transferencias_tecnico SET clube_origem_nome = COALESCE(clube_origem_nome, ?), clubeOrigem = -1 WHERE clubeOrigem = ? AND status_execucao = 1");
+            $stmtTtOrig->execute([$nomeClubeSnap, $idClube]);
+            $stmtTtDest = $this->conn->prepare("UPDATE transferencias_tecnico SET clube_destino_nome = COALESCE(clube_destino_nome, ?), clubeDestino = -1 WHERE clubeDestino = ? AND status_execucao = 1");
+            $stmtTtDest->execute([$nomeClubeSnap, $idClube]);
+            $stmtTtDel = $this->conn->prepare("DELETE FROM transferencias_tecnico WHERE (clubeOrigem = ? OR clubeDestino = ?) AND status_execucao <> 1");
+            $stmtTtDel->execute([$idClube, $idClube]);
 
             // 4.1. Limpar histórico de identidades do clube
             $ch->excluirPorClube($idClube);

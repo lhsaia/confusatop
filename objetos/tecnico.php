@@ -350,14 +350,7 @@ class Tecnico{
                 return ['pode' => false, 'motivo' => 'O técnico possui contrato ativo ou vínculo com clube/seleção.'];
             }
 
-            // 2. Transferências concluídas entre clubes
-            $stmtTe = $this->conn->prepare("SELECT COUNT(*) FROM transferencias_tecnico WHERE tecnico = ? AND status_execucao = 1 AND (clubeOrigem * clubeDestino) <> 0");
-            $stmtTe->execute([$idTecnico]);
-            if((int)$stmtTe->fetchColumn() > 0){
-                return ['pode' => false, 'motivo' => 'O técnico já possui transferência concluída entre clubes.'];
-            }
-
-            // 3, 4 e 5. Propostas pendentes, vínculo com jogador e competições .db3
+            // 2, 3 e 4. Propostas pendentes, vínculo com jogador e competições .db3
             return $this->verificarImpedimentosTecnico($idTecnico, $sqliteDir);
         } catch (Exception $e) {
             error_log("Erro ao verificar possivelApagarDetalhado do tecnico {$idTecnico}: " . $e->getMessage());
@@ -388,21 +381,6 @@ class Tecnico{
             return false;
         }
 
-        // 2. Verificar se possui transferências executadas envolvendo outros clubes ou negociações entre times
-        $queryTransf = "SELECT COUNT(*) FROM transferencias_tecnico 
-                        WHERE tecnico = ? 
-                          AND status_execucao = 1
-                          AND (
-                            (clubeOrigem <> 0 AND clubeOrigem <> ?)
-                            OR (clubeDestino <> 0 AND clubeDestino <> ?)
-                            OR (clubeOrigem <> 0 AND clubeDestino <> 0)
-                          )";
-        $stmtT = $this->conn->prepare($queryTransf);
-        $stmtT->execute([$idTecnico, $idClube, $idClube]);
-        if((int)$stmtT->fetchColumn() > 0){
-            return false;
-        }
-
         $extraCheck = $this->verificarImpedimentosTecnico($idTecnico, $sqliteDir);
         return !empty($extraCheck['pode']);
     }
@@ -419,10 +397,12 @@ class Tecnico{
         }
 
         ensureLogExclusoesTable($this->conn);
+        ensureTransferSnapshotColumns($this->conn);
 
         $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
         $stmtSnap->execute([$idApagar]);
         $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
+        $nomeTecSnap = ($rowSnap && trim((string)($rowSnap['Nome'] ?? '')) !== '') ? trim((string)$rowSnap['Nome']) : ('Técnico #' . $idApagar);
 
         try {
             $this->conn->beginTransaction();
@@ -435,7 +415,9 @@ class Tecnico{
             $stmtC = $this->conn->prepare("DELETE FROM contratos_tecnico WHERE tecnico = ?");
             $stmtC->execute([$idApagar]);
 
-            // Excluir transferências vinculadas
+            // Preservar transferências concluídas entre clubes com snapshot de nome (sentinela -1) e limpar demais registros
+            $stmtTSnap = $this->conn->prepare("UPDATE transferencias_tecnico SET tecnico_nome = COALESCE(tecnico_nome, ?), tecnico = -1 WHERE tecnico = ? AND status_execucao = 1 AND clubeOrigem <> 0 AND clubeDestino <> 0");
+            $stmtTSnap->execute([$nomeTecSnap, $idApagar]);
             $stmtT = $this->conn->prepare("DELETE FROM transferencias_tecnico WHERE tecnico = ?");
             $stmtT->execute([$idApagar]);
 
@@ -1689,10 +1671,18 @@ class Tecnico{
 
     function readAllAjax($item_pesquisado, $dono = null){
         $item_pesquisado = htmlspecialchars(strip_tags($item_pesquisado));
-        $dono = htmlspecialchars(strip_tags($dono));
+        $dono = ($dono !== null && $dono !== '') ? (int)$dono : null;
 
         if($dono === null){
             $sub_query_fim = " WHERE (a.Nome LIKE ?) LIMIT 150";
+        } else if($dono === 0){
+            $sub_query_fim = " WHERE (p.dono = 0 OR p.dono IS NULL OR a.id IN (
+                SELECT ct.tecnico 
+                FROM contratos_tecnico ct 
+                LEFT JOIN clube cl ON ct.clube = cl.id 
+                LEFT JOIN paises pl ON cl.Pais = pl.id 
+                WHERE pl.dono = 0 OR pl.dono IS NULL
+            )) AND (a.Nome LIKE ?) ORDER BY a.Nome ASC LIMIT 150";
         } else {
             $sub_query_fim = " WHERE (p.dono = ? OR (
                 (p.dono IS NULL OR p.dono = 0)
@@ -1719,7 +1709,7 @@ class Tecnico{
         $stmt = $this->conn->prepare( $query );
         $item_pesquisado = "%" . $item_pesquisado . "%";
             
-        if($dono === null){
+        if($dono === null || $dono === 0){
             $stmt->bindParam(1, $item_pesquisado);
         } else {
             $stmt->bindParam(1, $dono);
@@ -1818,12 +1808,15 @@ class Tecnico{
     }
 
     function readAllTransferencias($idTecnico, $from_record_num = 0, $records_per_page = 100){
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+        ensureTransferSnapshotColumns($this->conn);
+
         $idTecnico = htmlspecialchars(strip_tags($idTecnico));
 
-        $query = 'SELECT t.id, t.data, t.dataConclusao, t.status_execucao, t.tipoTransferencia as emprestimo, 
-                         t.clubeOrigem as idOrigem, co.Nome as nomeOrigem, co.Escudo as escudoOrigem, 
+        $query = "SELECT t.id, t.data, t.dataConclusao, t.status_execucao, t.tipoTransferencia as emprestimo, 
+                         t.clubeOrigem as idOrigem, COALESCE(co.Nome, t.clube_origem_nome, 'Clube extinto') as nomeOrigem, COALESCE(co.Escudo, '0.png') as escudoOrigem, 
                          lo.ID as idLigaOrigem, lo.nome as nomeLigaOrigem, po.bandeira as bandeiraOrigem, co.Pais as paisOrigem,
-                         t.clubeDestino as idDestino, cd.Nome as nomeDestino, cd.Escudo as escudoDestino, 
+                         t.clubeDestino as idDestino, COALESCE(cd.Nome, t.clube_destino_nome, 'Clube extinto') as nomeDestino, COALESCE(cd.Escudo, '0.png') as escudoDestino, 
                          ld.ID as idLigaDestino, ld.nome as nomeLigaDestino, pd.bandeira as bandeiraDestino, cd.Pais as paisDestino
                   FROM transferencias_tecnico t
                   LEFT JOIN clube co ON t.clubeOrigem = co.ID
@@ -1834,7 +1827,7 @@ class Tecnico{
                   LEFT JOIN paises pd ON cd.Pais = pd.id
                   WHERE t.tecnico = ? AND t.status_execucao = 1
                   ORDER BY t.data DESC, t.id DESC
-                  LIMIT ' . (int)$from_record_num . ', ' . (int)$records_per_page;
+                  LIMIT " . (int)$from_record_num . ", " . (int)$records_per_page;
 
         $stmt = $this->conn->prepare($query);
         $stmt->bindParam(1, $idTecnico);

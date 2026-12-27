@@ -252,7 +252,7 @@ class Usuario{
 
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $row['tempo'];
+        return (is_array($row) && isset($row['tempo'])) ? $row['tempo'] : 0;
     }
 
     function atualizarAlteracao($idUsuario){

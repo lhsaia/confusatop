@@ -81,8 +81,13 @@ class Liga
     function readAll($from_record_num, $records_per_page, $idDonoPais = null, $idFederacao = null, $idPais = null, $orderByAtivo = false)
     {
 
-        if ($idDonoPais != null) {
-            $subquery = "WHERE p.dono = ?";
+        $hasDonoFilter = ($idDonoPais !== null && $idDonoPais !== '');
+        if ($hasDonoFilter) {
+            if ((int)$idDonoPais === 0) {
+                $subquery = "WHERE (p.dono = 0 OR p.dono IS NULL)";
+            } else {
+                $subquery = "WHERE p.dono = ?";
+            }
         } else if ($idFederacao != null) {
             $subquery = "WHERE p.federacao = ?";
         } else if ($idPais != null) {
@@ -107,8 +112,10 @@ class Liga
                  {$from_record_num}, {$records_per_page}";
 
         $stmt = $this->conn->prepare($query);
-        if ($idDonoPais != null) {
-            $stmt->bindParam(1, $idDonoPais);
+        if ($hasDonoFilter) {
+            if ((int)$idDonoPais !== 0) {
+                $stmt->bindParam(1, $idDonoPais);
+            }
         } else if ($idFederacao != null) {
             $stmt->bindParam(1, $idFederacao);
         } else if ($idPais != null) {
@@ -123,7 +130,7 @@ class Liga
     // used for paging products
     public function countAll($idDonoPais = null, $idFederacao = null, $idPais = null)
     {
-        $idDonoPais = !empty($idDonoPais) ? htmlspecialchars(strip_tags($idDonoPais)) : null;
+        $idDonoPais = ($idDonoPais !== null && $idDonoPais !== '') ? htmlspecialchars(strip_tags((string)$idDonoPais)) : null;
         $idFederacao = !empty($idFederacao) ? htmlspecialchars(strip_tags($idFederacao)) : null;
         $idPais = !empty($idPais) ? htmlspecialchars(strip_tags($idPais)) : null;
 
@@ -133,11 +140,18 @@ class Liga
         if ($idDonoPais === null && $idFederacao === null && $idPais === null) {
             $query = "SELECT id FROM " . $this->table_name;
         } else if ($idFederacao === null && $idPais === null) {
-            $query = "SELECT a.id
-                     FROM " . $this->table_name . " a
-                      LEFT JOIN paises p ON a.pais = p.id
-                       WHERE p.dono = :idDonoPais";
-            $params[':idDonoPais'] = $idDonoPais;
+            if ((int)$idDonoPais === 0) {
+                $query = "SELECT a.id
+                         FROM " . $this->table_name . " a
+                          LEFT JOIN paises p ON a.pais = p.id
+                           WHERE (p.dono = 0 OR p.dono IS NULL)";
+            } else {
+                $query = "SELECT a.id
+                         FROM " . $this->table_name . " a
+                          LEFT JOIN paises p ON a.pais = p.id
+                           WHERE p.dono = :idDonoPais";
+                $params[':idDonoPais'] = $idDonoPais;
+            }
         } else if ($idDonoPais === null && $idPais === null) {
             $query = "SELECT a.id
         FROM " . $this->table_name . " a
@@ -274,6 +288,8 @@ class Liga
     // used by select drop-down list
     function read($dono)
     {
+        $isZeroOwner = ($dono !== null && $dono !== '' && (int)$dono === 0);
+        $whereClause = $isZeroOwner ? "WHERE (p.dono = 0 OR p.dono IS NULL)" : "WHERE p.dono = ?";
 
         //select all data
         $query = "SELECT
@@ -282,12 +298,14 @@ class Liga
                     " . $this->table_name . " a
                 LEFT JOIN
                     paises p ON a.Pais = p.id
-                WHERE p.dono = ?
+                " . $whereClause . "
                 ORDER BY
                     nome";
 
         $stmt = $this->conn->prepare($query);
-        $stmt->bindParam(1, $dono);
+        if (!$isZeroOwner) {
+            $stmt->bindParam(1, $dono);
+        }
 
         $stmt->execute();
 

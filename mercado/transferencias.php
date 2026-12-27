@@ -179,17 +179,27 @@ if($pageType == 'maiores' || $pageType == 'ultimas' || $pageType == 'usuario'){
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)){
             extract($row);
 
-            if($sexo == 0){
-                $genderCode = "M";
-                $genderClass = "genderMas";
+            $jogadorExcluido = ((int)$id <= 0);
+            if ($jogadorExcluido) {
+                $genderCode = '';
+                $genderClass = '';
+                $posicaoBase = '';
+                $idadeDisplay = '-';
             } else {
-                $genderCode = "F";
-                $genderClass = "genderFem";
-            }
+                if($sexo == 0){
+                    $genderCode = "M";
+                    $genderClass = "genderMas";
+                } else {
+                    $genderCode = "F";
+                    $genderClass = "genderFem";
+                }
 
-            //calcular posicao se não tiver base definida ou se estiver marcada como Suplente
-            if(empty($posicaoBase) || strcasecmp($posicaoBase, 'Suplente') === 0 || $posicaoBase == '0'){
-                $posicaoBase = $jogador->nomePosicaoPorCodigo((strpos($stringPosicoes, "1"))+1);
+                //calcular posicao se não tiver base definida ou se estiver marcada como Suplente
+                if(empty($posicaoBase) || strcasecmp($posicaoBase, 'Suplente') === 0 || $posicaoBase == '0'){
+                    $posIdx = strpos((string)$stringPosicoes, "1");
+                    $posicaoBase = ($posIdx !== false) ? $jogador->nomePosicaoPorCodigo($posIdx + 1) : '';
+                }
+                $idadeDisplay = ($idade !== null && $idade !== '') ? $idade : '-';
             }
 
             //acerto escudo
@@ -204,37 +214,43 @@ if($pageType == 'maiores' || $pageType == 'ultimas' || $pageType == 'usuario'){
             }
 
             echo "<tr id='".$id."'>";
-            echo "<td class='nopadding nomeJogador'>{$nomeJogador}<br><span class='posicao'>{$posicaoBase}</span><span class=' {$genderClass} genderSign'>{$genderCode}</span></td>";
-            echo "<td class='nopadding'>{$idade}</td>";
-            if($nacionalidade != 0){
+            if ($jogadorExcluido) {
+                echo "<td class='nopadding nomeJogador'>" . htmlspecialchars((string)$nomeJogador) . " <small style='color:#94a3b8;'>(excluído)</small></td>";
+            } else {
+                echo "<td class='nopadding nomeJogador'>{$nomeJogador}<br><span class='posicao'>{$posicaoBase}</span><span class=' {$genderClass} genderSign'>{$genderCode}</span></td>";
+            }
+            echo "<td class='nopadding'>{$idadeDisplay}</td>";
+            if((int)$nacionalidade > 0){
                 echo "<td class='nopadding'><a href='/ligas/paisstatus.php?country=".$nacionalidade."'><img src='/images/bandeiras/{$bandeiraJogador}' class='bandeira nomePais' id='ban".$nacionalidade."' loading='lazy' decoding='async'/></a></td>";
             } else {
                 echo "<td class='nopadding'>-</td>";
             }
             echo "<td class='nopadding'>";
-            if($idClubeOrigem != 0){
+            if((int)$idClubeOrigem > 0){
                 echo "<a href='/ligas/teamstatus.php?team=".$idClubeOrigem."'>";
+                echo "<img src=\"/images/escudos/".$escudoOrigemTratado."\" class='minithumb' loading='lazy' decoding='async'/>" . htmlspecialchars((string)$clubeOrigem);
+                echo "</a>";
+                if (!empty($idLigaOrigem)) {
+                    echo "<br/><a class='posicao' href='/ligas/leaguestatus.php?league=".$idLigaOrigem."'><img src='/images/bandeiras/{$bandeiraClubeOrigem}' class='minithumb' id='ban".$paisClubeOrigem."' loading='lazy' decoding='async'/>" . htmlspecialchars((string)$ligaOrigem) . "</a>";
+                }
+            } elseif ((int)$idClubeOrigem < 0) {
+                echo "<span><img src=\"/images/escudos/0.png\" class='minithumb' loading='lazy' decoding='async'/>" . htmlspecialchars((string)$clubeOrigem) . " <small style='color:#94a3b8;'>(extinto)</small></span>";
             } else {
-                echo "<span>";
-            }
-            echo "<img src=\"/images/escudos/".$escudoOrigemTratado."\" class='minithumb' loading='lazy' decoding='async'/>{$clubeOrigem}";
-            if($idClubeOrigem != 0){
-            echo "</a>";
-            echo "<br/><a class='posicao' href='/ligas/leaguestatus.php?league=".$idLigaOrigem."'><img src='/images/bandeiras/{$bandeiraClubeOrigem}' class='minithumb' id='ban".$paisClubeOrigem."' loading='lazy' decoding='async'/>{$ligaOrigem}</a>";
-            } else {
-            echo "</span>";
+                echo "<span><img src=\"/images/escudos/".$escudoOrigemTratado."\" class='minithumb' loading='lazy' decoding='async'/>" . htmlspecialchars((string)$clubeOrigem) . "</span>";
             }
             echo "</td>";
             echo "<td class='nopadding'>";
-            if($idClubeDestino != 0){
+            if((int)$idClubeDestino > 0){
                 echo "<a href='/ligas/teamstatus.php?team=".$idClubeDestino."'>";
+                echo "<img src=\"/images/escudos/".$escudoDestinoTratado."\" class='minithumb' loading='lazy' decoding='async'/>" . htmlspecialchars((string)$clubeDestino);
+                echo "</a>";
+                if (!empty($idLigaDestino)) {
+                    echo "<br/><a class='posicao' href='/ligas/leaguestatus.php?league=".$idLigaDestino."'><img src='/images/bandeiras/{$bandeiraClubeDestino}' class='minithumb' id='ban".$paisClubeDestino."' loading='lazy' decoding='async'/>" . htmlspecialchars((string)$ligaDestino) . "</a>";
+                }
+            } elseif ((int)$idClubeDestino < 0) {
+                echo "<span><img src=\"/images/escudos/0.png\" class='minithumb' loading='lazy' decoding='async'/>" . htmlspecialchars((string)$clubeDestino) . " <small style='color:#94a3b8;'>(extinto)</small></span>";
             } else {
-                echo "<span>";
-            }
-            echo "<img src=\"/images/escudos/".$escudoDestinoTratado."\" class='minithumb' loading='lazy' decoding='async'/>{$clubeDestino}";
-            if($idClubeDestino != 0){
-            echo "</a>";
-            echo "<br/><a class='posicao' href='/ligas/leaguestatus.php?league=".$idLigaDestino."'><img src='/images/bandeiras/{$bandeiraClubeDestino}' class='minithumb' id='ban".$paisClubeDestino."' loading='lazy' decoding='async'/>{$ligaDestino}</a>";
+                echo "<span><img src=\"/images/escudos/".$escudoDestinoTratado."\" class='minithumb' loading='lazy' decoding='async'/>" . htmlspecialchars((string)$clubeDestino) . "</span>";
             }
             echo "</td>";
             echo "<td class='nopadding'>".date('d/m/Y', strtotime($data))."</td>";

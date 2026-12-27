@@ -160,3 +160,63 @@ if (!function_exists('formatarErroExclusaoSql')) {
         return $msg !== '' ? $msg : 'Erro ao executar exclusão no banco de dados.';
     }
 }
+
+if (!function_exists('ensureTransferSnapshotColumns')) {
+    function ensureTransferSnapshotColumns($db)
+    {
+        static $ensured = [];
+        if (!$db instanceof PDO) {
+            return false;
+        }
+        $objKey = spl_object_hash($db);
+        if (!empty($ensured[$objKey])) {
+            return true;
+        }
+        if ($db->inTransaction()) {
+            return false;
+        }
+
+        $driver = exclusaoAuditGetDriver($db);
+        $colDef = ($driver === 'sqlite') ? 'TEXT DEFAULT NULL' : 'VARCHAR(120) DEFAULT NULL';
+
+        $specs = [
+            'transferencias' => ['jogador_nome', 'clube_origem_nome', 'clube_destino_nome'],
+            'transferencias_tecnico' => ['tecnico_nome', 'clube_origem_nome', 'clube_destino_nome'],
+        ];
+
+        try {
+            foreach ($specs as $tbl => $wantedCols) {
+                if (!tabelaExisteNoBanco($db, $tbl)) {
+                    continue;
+                }
+                $existing = [];
+                if ($driver === 'sqlite') {
+                    $stCols = $db->query("PRAGMA table_info({$tbl})");
+                    if ($stCols) {
+                        while ($c = $stCols->fetch(PDO::FETCH_ASSOC)) {
+                            $existing[strtolower((string)$c['name'])] = true;
+                        }
+                    }
+                } else {
+                    $stCols = $db->query("SHOW COLUMNS FROM `{$tbl}`");
+                    if ($stCols) {
+                        while ($c = $stCols->fetch(PDO::FETCH_ASSOC)) {
+                            $existing[strtolower((string)$c['Field'])] = true;
+                        }
+                    }
+                }
+
+                foreach ($wantedCols as $col) {
+                    if (!isset($existing[strtolower($col)])) {
+                        $db->exec("ALTER TABLE {$tbl} ADD COLUMN {$col} {$colDef}");
+                    }
+                }
+            }
+            $ensured[$objKey] = true;
+            return true;
+        } catch (Exception $e) {
+            error_log("Erro ao garantir colunas snapshot em transferencias: " . $e->getMessage());
+            return false;
+        }
+    }
+}

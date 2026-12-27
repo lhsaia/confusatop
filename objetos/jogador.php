@@ -2884,12 +2884,15 @@ return $stmt;
 		}
 
         function readTransferencias($from_record_num,$records_per_page,$idJogador){
+            require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+            ensureTransferSnapshotColumns($this->conn);
+
             $idJogadorInt = (int)htmlspecialchars(strip_tags((string)$idJogador));
             $fromInt = max(0, (int)$from_record_num);
             $limitInt = max(1, (int)$records_per_page);
 
             return $this->runWithReconnect(function() use ($fromInt, $limitInt, $idJogadorInt) {
-                $query = "SELECT t.ID as id, o.Nome as nomeOrigem, o.Escudo as escudoOrigem, o.Pais as paisOrigem, o.ID as idOrigem, d.Nome as nomeDestino, d.Escudo as escudoDestino, d.Pais as paisDestino, d.ID as idDestino, t.data, t.valor, l.Nome as nomeLigaOrigem, l.ID as idLigaOrigem, m.Nome as nomeLigaDestino, m.ID as idLigaDestino, p.bandeira as bandeiraOrigem, q.bandeira as bandeiraDestino, t.emprestimo,
+                $query = "SELECT t.ID as id, COALESCE(o.Nome, t.clube_origem_nome, 'Clube extinto') as nomeOrigem, COALESCE(o.Escudo, '0.png') as escudoOrigem, o.Pais as paisOrigem, t.clubeOrigem as idOrigem, COALESCE(d.Nome, t.clube_destino_nome, 'Clube extinto') as nomeDestino, COALESCE(d.Escudo, '0.png') as escudoDestino, d.Pais as paisDestino, t.clubeDestino as idDestino, t.data, t.valor, l.Nome as nomeLigaOrigem, l.ID as idLigaOrigem, m.Nome as nomeLigaDestino, m.ID as idLigaDestino, p.bandeira as bandeiraOrigem, q.bandeira as bandeiraDestino, t.emprestimo,
                 p.dono as donoOrigem, q.dono as donoDestino
                 FROM transferencias t
                 LEFT JOIN clube o ON t.clubeOrigem = o.ID
@@ -3991,21 +3994,14 @@ return $stmt;
                         return ['pode' => false, 'motivo' => 'O jogador possui contrato ativo ou vínculo em clube/seleção.'];
                     }
 
-                    // 2. Transferências executadas entre clubes
-                    $stmtTe = $this->conn->prepare("SELECT COUNT(*) FROM transferencias WHERE jogador = ? AND status_execucao = 1 AND (clubeOrigem * clubeDestino) <> 0");
-                    $stmtTe->execute([$idJogador]);
-                    if((int)$stmtTe->fetchColumn() > 0){
-                        return ['pode' => false, 'motivo' => 'O jogador já possui transferência executada entre clubes.'];
-                    }
-
-                    // 3. Propostas/transferências pendentes no mercado
+                    // 2. Propostas/transferências pendentes no mercado
                     $stmtTp = $this->conn->prepare("SELECT COUNT(*) FROM transferencias WHERE jogador = ? AND status_execucao = 0");
                     $stmtTp->execute([$idJogador]);
                     if((int)$stmtTp->fetchColumn() > 0){
                         return ['pode' => false, 'motivo' => 'O jogador possui proposta ou transferência pendente no mercado.'];
                     }
 
-                    // 4. Participação em jogos, gols, cartões, estatísticas e vínculo com técnico
+                    // 3. Participação em jogos, gols, cartões, estatísticas e vínculo com técnico
                     return $this->verificarImpedimentosPartidasEstatisticas($idJogador);
                 } catch (Exception $e) {
                     error_log("Erro ao verificar travas do jogador {$idJogador}: " . $e->getMessage());
@@ -4036,29 +4032,14 @@ return $stmt;
                     return false;
                 }
 
-                // 2. Verificar se possui transferências/relações envolvendo outros clubes ou negociações entre times (somente executadas)
-                $queryTransf = "SELECT COUNT(*) FROM transferencias 
-                                WHERE jogador = ? 
-                                  AND status_execucao = 1
-                                  AND (
-                                    (clubeOrigem <> 0 AND clubeOrigem <> ?)
-                                    OR (clubeDestino <> 0 AND clubeDestino <> ?)
-                                    OR (clubeOrigem <> 0 AND clubeDestino <> 0)
-                                  )";
-                $stmtT = $this->conn->prepare($queryTransf);
-                $stmtT->execute([$idJogador, $idClube, $idClube]);
-                if((int)$stmtT->fetchColumn() > 0){
-                    return false;
-                }
-
-                // 3. Verificar propostas pendentes
+                // 2. Verificar propostas pendentes
                 $stmtTp = $this->conn->prepare("SELECT COUNT(*) FROM transferencias WHERE jogador = ? AND status_execucao = 0");
                 $stmtTp->execute([$idJogador]);
                 if((int)$stmtTp->fetchColumn() > 0){
                     return false;
                 }
 
-                // 4. Verificar participação em gols, partidas e estatísticas
+                // 3. Verificar participação em gols, partidas e estatísticas
                 $statsCheck = $this->verificarImpedimentosPartidasEstatisticas($idJogador);
                 return !empty($statsCheck['pode']);
             }
@@ -4075,10 +4056,12 @@ return $stmt;
                 }
 
                 ensureLogExclusoesTable($this->conn);
+                ensureTransferSnapshotColumns($this->conn);
 
                 $stmtSnap = $this->conn->prepare("SELECT * FROM " . $this->table_name . " WHERE ID = ? LIMIT 1");
                 $stmtSnap->execute([$idApagar]);
                 $rowSnap = $stmtSnap->fetch(PDO::FETCH_ASSOC);
+                $nomeJogSnap = ($rowSnap && trim((string)($rowSnap['Nome'] ?? '')) !== '') ? trim((string)$rowSnap['Nome']) : ('Jogador #' . $idApagar);
 
                 try {
                     $this->conn->beginTransaction();
@@ -4091,7 +4074,9 @@ return $stmt;
                     $stmtC = $this->conn->prepare("DELETE FROM contratos_jogador WHERE jogador = ?");
                     $stmtC->execute([$idApagar]);
 
-                    // Excluir transferências vinculadas
+                    // Preservar transferências concluídas entre clubes com snapshot de nome (sentinela -1) e limpar demais registros
+                    $stmtTSnap = $this->conn->prepare("UPDATE transferencias SET jogador_nome = COALESCE(jogador_nome, ?), jogador = -1 WHERE jogador = ? AND status_execucao = 1 AND clubeOrigem <> 0 AND clubeDestino <> 0");
+                    $stmtTSnap->execute([$nomeJogSnap, $idApagar]);
                     $stmtT = $this->conn->prepare("DELETE FROM transferencias WHERE jogador = ?");
                     $stmtT->execute([$idApagar]);
 
@@ -4504,6 +4489,117 @@ public function resolverEmprestimos(){
             $stmt = $this->conn->prepare($query);
             $paramPesquisa = "%" . $item_pesquisado . "%";
             $stmt->bindParam(1, $paramPesquisa);
+            $stmt->execute();
+            return $stmt;
+        } else if ((int)$dono === 0) {
+            $stmtPaisesDono = $this->conn->query("SELECT id FROM paises WHERE dono = 0 OR dono IS NULL");
+            $paisesIds = $stmtPaisesDono ? $stmtPaisesDono->fetchAll(PDO::FETCH_COLUMN) : [];
+            $paisesIn = !empty($paisesIds) ? implode(',', array_map('intval', $paisesIds)) : '';
+
+            $condPaisJogador = !empty($paisesIn)
+                ? "(a.Pais IN (" . $paisesIn . ") OR a.Pais = 0 OR a.Pais IS NULL OR p.id IS NULL)"
+                : "(a.Pais = 0 OR a.Pais IS NULL OR p.id IS NULL)";
+
+            $condClubeSemDono = !empty($paisesIn)
+                ? "(b.Pais IN (" . $paisesIn . ") OR b.Pais = 0 OR b.Pais IS NULL OR q.id IS NULL)"
+                : "(b.Pais = 0 OR b.Pais IS NULL OR q.id IS NULL)";
+
+            $condJogadorNaoDuplicado = !empty($paisesIn)
+                ? "(a.Pais NOT IN (" . $paisesIn . ") AND a.Pais <> 0 AND a.Pais IS NOT NULL AND p.id IS NOT NULL)"
+                : "(a.Pais <> 0 AND a.Pais IS NOT NULL AND p.id IS NOT NULL)";
+
+            $query = "SELECT * FROM (
+                SELECT
+                    a.ID,
+                    a.Nome,
+                    a.Nascimento,
+                    m.Nome AS Mentalidade,
+                    r.Nome AS CobradorFalta,
+                    a.StringPosicoes,
+                    a.valor,
+                    a.valorAtualizado,
+                    a.Nivel,
+                    a.disponibilidade,
+                    a.data_falecimento,
+                    p.id AS idPais,
+                    p.dono AS idDonoPais,
+                    p.sigla AS siglaPais,
+                    p.bandeira AS bandeiraPais,
+                    c.posicaoBase AS posicaoBase,
+                    c.titularidade AS titularidade,
+                    b.Nome AS clubeVinculado,
+                    '' AS clubeEmprestimo,
+                    '' AS clubeSelecao,
+                    a.determinacaoOriginal,
+                    a.Sexo AS sexo,
+                    b.Escudo AS escudoClubeVinculado,
+                    b.ID AS idClubeVinculado,
+                    CASE 
+                        WHEN a.data_falecimento IS NOT NULL THEN FLOOR((DATEDIFF(a.data_falecimento, a.Nascimento))/365) 
+                        ELSE FLOOR((DATEDIFF(CURDATE(), a.Nascimento))/365) 
+                    END AS Idade,
+                    q.dono AS donoClubeVinculado,
+                    a.foto,
+                    a.referencia
+                FROM " . $this->table_name . " a
+                LEFT JOIN paises p ON a.Pais = p.id
+                LEFT JOIN contratos_jogador c ON a.ID = c.jogador AND c.tipoContrato = 0
+                LEFT JOIN clube b ON c.clube = b.id
+                LEFT JOIN paises q ON b.Pais = q.id
+                LEFT JOIN mentalidade m ON a.Mentalidade = m.ID
+                LEFT JOIN cobrador r ON a.CobradorFalta = r.ID
+                WHERE " . $condPaisJogador . " AND (:pesq1 = '' OR a.Nome LIKE :pesq2)
+
+                UNION ALL
+
+                SELECT
+                    a.ID,
+                    a.Nome,
+                    a.Nascimento,
+                    m.Nome AS Mentalidade,
+                    r.Nome AS CobradorFalta,
+                    a.StringPosicoes,
+                    a.valor,
+                    a.valorAtualizado,
+                    a.Nivel,
+                    a.disponibilidade,
+                    a.data_falecimento,
+                    p.id AS idPais,
+                    p.dono AS idDonoPais,
+                    p.sigla AS siglaPais,
+                    p.bandeira AS bandeiraPais,
+                    c.posicaoBase AS posicaoBase,
+                    c.titularidade AS titularidade,
+                    b.Nome AS clubeVinculado,
+                    '' AS clubeEmprestimo,
+                    '' AS clubeSelecao,
+                    a.determinacaoOriginal,
+                    a.Sexo AS sexo,
+                    b.Escudo AS escudoClubeVinculado,
+                    b.ID AS idClubeVinculado,
+                    CASE 
+                        WHEN a.data_falecimento IS NOT NULL THEN FLOOR((DATEDIFF(a.data_falecimento, a.Nascimento))/365) 
+                        ELSE FLOOR((DATEDIFF(CURDATE(), a.Nascimento))/365) 
+                    END AS Idade,
+                    q.dono AS donoClubeVinculado,
+                    a.foto,
+                    a.referencia
+                FROM clube b
+                LEFT JOIN paises q ON b.Pais = q.id
+                JOIN contratos_jogador c ON b.id = c.clube AND c.tipoContrato = 0
+                JOIN " . $this->table_name . " a ON c.jogador = a.ID
+                LEFT JOIN paises p ON a.Pais = p.id
+                LEFT JOIN mentalidade m ON a.Mentalidade = m.ID
+                LEFT JOIN cobrador r ON a.CobradorFalta = r.ID
+                WHERE " . $condClubeSemDono . " AND " . $condJogadorNaoDuplicado . " AND (:pesq3 = '' OR a.Nome LIKE :pesq4)
+            ) total_jogadores
+            ORDER BY Nome ASC";
+
+            $stmt = $this->conn->prepare($query);
+            $stmt->bindValue(':pesq1', $item_pesquisado, PDO::PARAM_STR);
+            $stmt->bindValue(':pesq2', "%" . $item_pesquisado . "%", PDO::PARAM_STR);
+            $stmt->bindValue(':pesq3', $item_pesquisado, PDO::PARAM_STR);
+            $stmt->bindValue(':pesq4', "%" . $item_pesquisado . "%", PDO::PARAM_STR);
             $stmt->execute();
             return $stmt;
         } else {

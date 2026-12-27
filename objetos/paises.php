@@ -82,8 +82,13 @@ class Pais{
     function readAll($from_record_num, $records_per_page, $idDono = null, $mapa = null){
         $this->ensureAtivoManualColumn();
 
-    if($idDono != null){
-        $subquery = " WHERE dono = ?";
+    $hasDonoFilter = ($idDono !== null && $idDono !== '');
+    if($hasDonoFilter){
+        if((int)$idDono === 0){
+            $subquery = " WHERE (dono = 0 OR dono IS NULL)";
+        } else {
+            $subquery = " WHERE dono = ?";
+        }
     } else {
 		if($mapa != null){
 			$subquery = " WHERE dono != 0 AND latitude is not null AND longitude is not null ";
@@ -108,8 +113,8 @@ class Pais{
 
     $stmt = $this->conn->prepare( $query );
 
-    if($idDono != null){
-        $stmt->bindParam(1,$idDono);
+    if($hasDonoFilter && (int)$idDono !== 0){
+        $stmt->bindValue(1, (int)$idDono, PDO::PARAM_INT);
     }
 
     $stmt->execute();
@@ -280,9 +285,13 @@ function readFromFederation($from_record_num, $records_per_page, $federation_ind
 
 
 
-    } else if($donoPais != null){
+    } else if($donoPais !== null && $donoPais !== ''){
 
-        $query = "SELECT id FROM " . $this->table_name . " WHERE ranqueavel = 0 AND dono=" . $donoPais;
+        if((int)$donoPais === 0){
+            $query = "SELECT id FROM " . $this->table_name . " WHERE (dono = 0 OR dono IS NULL)";
+        } else {
+            $query = "SELECT id FROM " . $this->table_name . " WHERE ranqueavel = 0 AND dono=" . (int)$donoPais;
+        }
 
     }else {
 
@@ -316,8 +325,12 @@ function readFromFederation($from_record_num, $records_per_page, $federation_ind
     function read($dono = null,$jogos = null, $incluirReais = null, $apenasConfusa = false){
 
         $conditions = array();
-        if($dono != null){
-            $conditions[] = "dono = " . intval($dono);
+        if($dono !== null && $dono !== ''){
+            if(intval($dono) === 0){
+                $conditions[] = "(dono = 0 OR dono IS NULL)";
+            } else {
+                $conditions[] = "dono = " . intval($dono);
+            }
         }
         if($jogos != null){
             $conditions[] = "ranqueavel = 0";

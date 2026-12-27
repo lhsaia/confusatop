@@ -1172,29 +1172,27 @@ echo "<tbody>";
             echo "<tr>";
             echo "<td class='nopadding'>{$data}{$stamp}</td>";
             echo "<td class='nopadding'>";
-                if($idOrigem != 0){
+                if((int)$idOrigem > 0){
                     echo "<a href='/ligas/teamstatus.php?team=".$idOrigem."'>";
-                } else {
-                echo "<span>";
-                }
-                echo "<img src='/images/escudos/".$escudoOrigem."' class='minithumb' loading='lazy' decoding='async'/>{$nomeOrigem}";
-                if($idOrigem != 0){
+                    echo "<img src='/images/escudos/".$escudoOrigem."' class='minithumb' loading='lazy' decoding='async'/>".htmlspecialchars((string)$nomeOrigem);
                     echo "</a>";
-                    echo "<br/><a class='posicao' href='/ligas/leaguestatus.php?league=".$idLigaOrigem."'><img src='/images/bandeiras/{$bandeiraOrigem}' class='minithumb' id='ban".$paisOrigem."' loading='lazy' decoding='async'/>{$nomeLigaOrigem}</a>";
+                    if(!empty($idLigaOrigem)){
+                        echo "<br/><a class='posicao' href='/ligas/leaguestatus.php?league=".$idLigaOrigem."'><img src='/images/bandeiras/{$bandeiraOrigem}' class='minithumb' id='ban".$paisOrigem."' loading='lazy' decoding='async'/>".htmlspecialchars((string)$nomeLigaOrigem)."</a>";
+                    }
+                } elseif ((int)$idOrigem < 0) {
+                    echo "<span><img src='/images/escudos/0.png' class='minithumb' loading='lazy' decoding='async'/>".htmlspecialchars((string)$nomeOrigem)." <small style='color:#94a3b8;'>(extinto)</small></span>";
                 } else {
-                    echo "</span>";
+                    echo "<span><img src='/images/escudos/".$escudoOrigem."' class='minithumb' loading='lazy' decoding='async'/>".htmlspecialchars((string)$nomeOrigem)."</span>";
                 }
                 echo "</td>";
                 echo "<td class='nopadding'>";
-                if($idDestino != 0){
+                if((int)$idDestino > 0){
                     echo "<a href='/ligas/teamstatus.php?team=".$idDestino."'>";
-                } else {
-                echo "<span>";
-                }
-                echo "<img src='/images/escudos/".$escudoDestino."' class='minithumb' loading='lazy' decoding='async'/>{$nomeDestino}";
-                if($idDestino != 0){
+                    echo "<img src='/images/escudos/".$escudoDestino."' class='minithumb' loading='lazy' decoding='async'/>".htmlspecialchars((string)$nomeDestino);
                     echo "</a>";
-                    echo "<br/><a class='posicao' href='/ligas/leaguestatus.php?league=".$idLigaDestino."'><img src='/images/bandeiras/{$bandeiraDestino}' class='minithumb' id='ban".$paisDestino."' loading='lazy' decoding='async'/>{$nomeLigaDestino}</a>";
+                    if(!empty($idLigaDestino)){
+                        echo "<br/><a class='posicao' href='/ligas/leaguestatus.php?league=".$idLigaDestino."'><img src='/images/bandeiras/{$bandeiraDestino}' class='minithumb' id='ban".$paisDestino."' loading='lazy' decoding='async'/>".htmlspecialchars((string)$nomeLigaDestino)."</a>";
+                    }
                     $jogos_cl = 0;
                     $gols_cl = 0;
                     $amarelos_cl = 0;
@@ -1207,8 +1205,10 @@ echo "<tbody>";
                         $vermelhos_cl = $clStats['vermelhos'];
                     }
                     echo "<br/><span class='performance-clube-tabela' title='Jogos / Gols / Amarelos / Vermelhos no clube'><span class='material-symbols-outlined' style='font-size:0.75rem; vertical-align:middle; margin-right:2px;'>sports_soccer</span><b>{$jogos_cl}</b>j <b>{$gols_cl}</b>g <b>{$amarelos_cl}</b>CA <b>{$vermelhos_cl}</b>CV</span>";
+                } elseif ((int)$idDestino < 0) {
+                    echo "<span><img src='/images/escudos/0.png' class='minithumb' loading='lazy' decoding='async'/>".htmlspecialchars((string)$nomeDestino)." <small style='color:#94a3b8;'>(extinto)</small></span>";
                 } else {
-                    echo "</span>";
+                    echo "<span><img src='/images/escudos/".$escudoDestino."' class='minithumb' loading='lazy' decoding='async'/>".htmlspecialchars((string)$nomeDestino)."</span>";
                 }
                 echo "</td>";
                 echo "<td class='nopadding'>F$ {$valor} k</td>";

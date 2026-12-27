@@ -353,7 +353,7 @@ $fotoClass = $isFalecido ? 'margin-left foto-falecido' : 'margin-left';
 
                                 // Origem
                                 echo "<td class='nopadding'>";
-                                if (!empty($row['idOrigem']) && $row['idOrigem'] > 0) {
+                                if (!empty($row['idOrigem']) && (int)$row['idOrigem'] > 0) {
                                     $escudoOrigem = $row['escudoOrigem'] ?? 'shield.png';
                                     $nomeOrigem = $row['nomeOrigem'] ?? '';
                                     $bandeiraOrigem = $row['bandeiraOrigem'] ?? 'flag.png';
@@ -366,6 +366,11 @@ $fotoClass = $isFalecido ? 'margin-left foto-falecido' : 'margin-left';
                                         echo "<img src='/images/bandeiras/{$bandeiraOrigem}' class='minithumb' loading='lazy' decoding='async'/> " . htmlspecialchars($nomeLigaOrigem);
                                         echo "</a>";
                                     }
+                                } elseif (!empty($row['idOrigem']) && (int)$row['idOrigem'] < 0) {
+                                    $nomeOrigem = !empty($row['nomeOrigem']) ? $row['nomeOrigem'] : 'Clube extinto';
+                                    echo "<span style='display:inline-flex; align-items:center; gap:6px; color:#64748b;'>";
+                                    echo "<img src='/images/escudos/0.png' class='minithumb' loading='lazy' decoding='async'/> " . htmlspecialchars($nomeOrigem) . " <small>(extinto)</small>";
+                                    echo "</span>";
                                 } else {
                                     echo "<span style='color:#94a3b8;'>Sem Clube</span>";
                                 }
@@ -373,7 +378,7 @@ $fotoClass = $isFalecido ? 'margin-left foto-falecido' : 'margin-left';
 
                                 // Destino
                                 echo "<td class='nopadding'>";
-                                if (!empty($row['idDestino']) && $row['idDestino'] > 0) {
+                                if (!empty($row['idDestino']) && (int)$row['idDestino'] > 0) {
                                     $escudoDestino = $row['escudoDestino'] ?? 'shield.png';
                                     $nomeDestino = $row['nomeDestino'] ?? '';
                                     $bandeiraDestino = $row['bandeiraDestino'] ?? 'flag.png';
@@ -386,6 +391,11 @@ $fotoClass = $isFalecido ? 'margin-left foto-falecido' : 'margin-left';
                                         echo "<img src='/images/bandeiras/{$bandeiraDestino}' class='minithumb' loading='lazy' decoding='async'/> " . htmlspecialchars($nomeLigaDestino);
                                         echo "</a>";
                                     }
+                                } elseif (!empty($row['idDestino']) && (int)$row['idDestino'] < 0) {
+                                    $nomeDestino = !empty($row['nomeDestino']) ? $row['nomeDestino'] : 'Clube extinto';
+                                    echo "<span style='display:inline-flex; align-items:center; gap:6px; color:#64748b;'>";
+                                    echo "<img src='/images/escudos/0.png' class='minithumb' loading='lazy' decoding='async'/> " . htmlspecialchars($nomeDestino) . " <small>(extinto)</small>";
+                                    echo "</span>";
                                 } else {
                                     echo "<span style='color:#94a3b8;'>Sem Clube (Disponível)</span>";
                                 }

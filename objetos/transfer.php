@@ -27,21 +27,23 @@ class Transfer {
     }
 
     public function carregarPorId(int $id): bool {
+        require_once dirname(__DIR__) . '/lib/exclusao_audit.php';
+        ensureTransferSnapshotColumns($this->conn);
 
         $query = "
             SELECT
-                j.Nome AS jogador_nome,
-                j.foto AS jogador_foto,
+                COALESCE(j.Nome, t.jogador_nome, 'Jogador excluído') AS jogador_nome,
+                COALESCE(j.foto, '0.png') AS jogador_foto,
                 p.bandeira AS bandeira_png,
 
                 t.clubeOrigem AS clube_origem_id,
-                co.Nome AS origem_nome,
-                co.Escudo AS origem_escudo,
+                COALESCE(co.Nome, t.clube_origem_nome, 'Clube extinto') AS origem_nome,
+                COALESCE(co.Escudo, '0.png') AS origem_escudo,
                 po.dono AS dono_origem,
 
                 t.clubeDestino AS clube_destino_id,
-                cd.Nome AS destino_nome,
-                cd.Escudo AS destino_escudo,
+                COALESCE(cd.Nome, t.clube_destino_nome, 'Clube extinto') AS destino_nome,
+                COALESCE(cd.Escudo, '0.png') AS destino_escudo,
                 pd.dono AS dono_destino,
 
                 t.valor,
@@ -49,12 +51,12 @@ class Transfer {
                 t.emprestimo,
                 COALESCE(t.dataConclusao, t.data) as data_confirmacao
             FROM transferencias t
-            JOIN jogador j ON j.ID = t.jogador
-            JOIN paises p ON p.id = j.Pais
-            JOIN clube co ON co.ID = t.clubeOrigem
-            JOIN paises po ON po.id = co.Pais
-            JOIN clube cd ON cd.ID = t.clubeDestino
-            JOIN paises pd ON pd.id = cd.Pais
+            LEFT JOIN jogador j ON j.ID = t.jogador
+            LEFT JOIN paises p ON p.id = j.Pais
+            LEFT JOIN clube co ON co.ID = t.clubeOrigem
+            LEFT JOIN paises po ON po.id = co.Pais
+            LEFT JOIN clube cd ON cd.ID = t.clubeDestino
+            LEFT JOIN paises pd ON pd.id = cd.Pais
             WHERE t.ID = ?
               AND t.status_execucao = 1
             LIMIT 1
@@ -64,11 +66,10 @@ class Transfer {
         $stmt->bindParam(1, $id);
         $stmt->execute();
 
-        if ($stmt->rowCount() == 0) {
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
             return false;
         }
-
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         $this->origemId      = (int)$row['clube_origem_id'];
         $this->destinoId     = (int)$row['clube_destino_id'];

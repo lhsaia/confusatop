@@ -292,6 +292,8 @@ return $num;
 
         // used by select drop-down list
         function read($dono){
+            $isZeroOwner = ($dono !== null && $dono !== '' && (int)$dono === 0);
+            $whereClause = $isZeroOwner ? "WHERE (p.dono = 0 OR p.dono IS NULL)" : "WHERE p.dono = ?";
 
             //select all data
             $query = "SELECT
@@ -299,13 +301,15 @@ return $num;
                     FROM
                         " . $this->table_name . "  c
                     LEFT JOIN paises p ON c.Pais = p.id
-                    WHERE p.dono = ?
+                    " . $whereClause . "
                     ORDER BY
                         c.Nome";
 
             $stmt = $this->conn->prepare( $query );
 
+            if (!$isZeroOwner) {
                 $stmt->bindParam(1, $dono);
+            }
 
             $stmt->execute();
 
@@ -371,10 +375,12 @@ return $num;
 
     function readAllAjax($item_pesquisado, $dono = null){
         $item_pesquisado = htmlspecialchars(strip_tags($item_pesquisado));
-        $dono = htmlspecialchars(strip_tags($dono));
+        $dono = ($dono !== null && $dono !== '') ? (int)$dono : null;
 
-        if($dono === null || $dono == 0){
+        if($dono === null){
             $sub_query_fim = " WHERE (a.Nome LIKE ?) ORDER BY a.Nome ASC LIMIT 150";
+        } else if($dono === 0){
+            $sub_query_fim = " WHERE (p.dono = 0 OR p.dono IS NULL) AND (a.Nome LIKE ?) ORDER BY a.Nome ASC LIMIT 150";
         } else {
             $sub_query_fim = " WHERE p.dono = ? AND (a.Nome LIKE ?) ORDER BY a.Nome ASC LIMIT 150";
         } 
@@ -389,7 +395,7 @@ return $num;
         $stmt = $this->conn->prepare( $query );
         $item_pesquisado = "%" . $item_pesquisado . "%";
             
-        if($dono === null || $dono == 0){
+        if($dono === null || $dono === 0){
             $stmt->bindParam(1, $item_pesquisado);
         } else {
             $stmt->bindParam(1, $dono);

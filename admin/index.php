@@ -15,9 +15,27 @@ $feedback_msg = '';
 $feedback_type = '';
 
 // Processar pedido de impersonação diretamente pelo painel
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['impersonate_user_id'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['impersonate_user_id']) && $_POST['impersonate_user_id'] !== '') {
     $targetUserId = (int)$_POST['impersonate_user_id'];
-    if ($targetUserId > 0) {
+    if ($targetUserId === 0) {
+        // Guarda dados do admin original se não for uma impersonação encadeada
+        if (empty($_SESSION['impersonated'])) {
+            $_SESSION['admin_original_id'] = $_SESSION['user_id'];
+            $_SESSION['admin_original_user'] = $_SESSION['username'];
+        }
+
+        $_SESSION['user_id'] = 0;
+        $_SESSION['username'] = 'sem_dono';
+        $_SESSION['nomereal'] = 'Sem Dono (dono = 0)';
+        $_SESSION['admin_status'] = 1;
+        $_SESSION['loggedin'] = true;
+        $_SESSION['impersonated'] = true;
+        $_SESSION['avatar'] = null;
+        $_SESSION['emTestes'] = false;
+
+        header("Location: /usuario/index.php");
+        exit;
+    } elseif ($targetUserId > 0) {
         $stmtTarget = $db->prepare("SELECT id, nomeusuario, nome, admin_status, avatar, emTeste FROM usuarios WHERE id = ? LIMIT 1");
         $stmtTarget->execute([$targetUserId]);
         $targetUser = $stmtTarget->fetch(PDO::FETCH_ASSOC);
@@ -119,6 +137,9 @@ include_once $_SERVER['DOCUMENT_ROOT'] . '/elements/header.php';
             <div style="flex: 1; min-width: 260px;">
                 <select name="impersonate_user_id" class="admin-select" required style="padding: 10px 14px; font-size: 14px;">
                     <option value="">-- Selecione o usuário para impersonar --</option>
+                    <option value="0" <?php echo (!empty($_SESSION['impersonated']) && (int)($_SESSION['user_id'] ?? -1) === 0) ? 'selected' : ''; ?>>
+                        [Sem Dono] Entidades sem dono (dono = 0)
+                    </option>
                     <?php foreach ($listaUsuarios as $u): ?>
                         <option value="<?php echo (int)$u['id']; ?>" <?php echo ((int)$u['id'] === (int)($_SESSION['user_id'] ?? 0)) ? 'selected' : ''; ?>>
                             <?php echo htmlspecialchars($u['nome'] . ' (@' . $u['nomeusuario'] . ') - ' . $u['email']); ?>
