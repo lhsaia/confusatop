@@ -366,7 +366,7 @@ $perc_estrangeiros = $total_rows > 0 ? number_format(($estrangeiros / $total_row
                 <span style="font-size: 0.75rem; color: #64748b;">Valor total</span>
             </div>
         </div>
-        <div class="infoblock" title="Média de Nível (titulares/total)">
+        <div class="infoblock" title="Média de Nível (titulares / titulares + banco)">
             <span class="material-symbols-outlined">star_half</span>
             <div>
                 <span class="informacao"><?php echo $nivel_medio_onze; ?> <span class="informacao micro">/ <?php echo $nivel_medio; ?></span></span>
