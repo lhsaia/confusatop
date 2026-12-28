@@ -575,7 +575,6 @@ $(document).on('click', '.apagar', function(){
                 var msg = (xhr && xhr.responseJSON && xhr.responseJSON.error) ? xhr.responseJSON.error : '';
                 $('#error_box').html('<div class="alert alert-danger">Não foi possível apagar o clube. ' + msg + '</div>');
                 $('html, body').animate({ scrollTop: Math.max(0, $('#error_box').offset().top - 80) }, 250);
-            }, 250);
             }
         });
     }

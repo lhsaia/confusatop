@@ -384,19 +384,37 @@ $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
         </div>
     </div>
 
+    <div class="league-mobile-sort-bar">
+        <label for="mobileSortCol" class="mobile-sort-label">Ordenar:</label>
+        <select id="mobileSortCol" class="mobile-sort-select" aria-label="Ordenar times por coluna">
+            <option value="">Padrão</option>
+            <option value="nome">Time</option>
+            <option value="elenco">Elenco</option>
+            <option value="idade">Média Idade</option>
+            <option value="estrangeiros">Estrangeiros</option>
+            <option value="nivel_geral">Nível (geral)</option>
+            <option value="nivel_titulares">Nível (titulares)</option>
+            <option value="valor_mercado">Valor Mercado</option>
+            <option value="valor_medio">Média / Jogador</option>
+        </select>
+        <button type="button" id="mobileSortDir" class="mobile-sort-dir-btn" title="Alternar ordem crescente/decrescente" aria-label="Alternar direção da ordenação" disabled>
+            <span class="material-symbols-outlined">unfold_more</span>
+        </button>
+    </div>
+
     <div style="overflow-x: auto; width: 100%;">
         <table id="tabelaElenco" class="table">
             <thead>
                 <tr>
-                    <th>Time</th>
+                    <th class="sortable-col" data-sort-key="nome" data-sort-type="text" data-sort-default="asc" tabindex="0" role="button" aria-sort="none"><span class="th-sort-inner"><span>Time</span><span class="material-symbols-outlined sort-icon" aria-hidden="true">unfold_more</span></span></th>
                     <th>Uniformes</th>
-                    <th>Elenco</th>
-                    <th>Média Idade</th>
-                    <th>Estrangeiros</th>
-                    <th>Nível (geral)</th>
-                    <th>Nível (titulares)</th>
-                    <th>Valor Mercado</th>
-                    <th>Média / Jogador</th>
+                    <th class="sortable-col" data-sort-key="elenco" data-sort-type="number" data-sort-default="desc" tabindex="0" role="button" aria-sort="none"><span class="th-sort-inner"><span>Elenco</span><span class="material-symbols-outlined sort-icon" aria-hidden="true">unfold_more</span></span></th>
+                    <th class="sortable-col" data-sort-key="idade" data-sort-type="number" data-sort-default="desc" tabindex="0" role="button" aria-sort="none"><span class="th-sort-inner"><span>Média Idade</span><span class="material-symbols-outlined sort-icon" aria-hidden="true">unfold_more</span></span></th>
+                    <th class="sortable-col" data-sort-key="estrangeiros" data-sort-type="number" data-sort-default="desc" tabindex="0" role="button" aria-sort="none"><span class="th-sort-inner"><span>Estrangeiros</span><span class="material-symbols-outlined sort-icon" aria-hidden="true">unfold_more</span></span></th>
+                    <th class="sortable-col" data-sort-key="nivel_geral" data-sort-type="number" data-sort-default="desc" tabindex="0" role="button" aria-sort="none"><span class="th-sort-inner"><span>Nível (geral)</span><span class="material-symbols-outlined sort-icon" aria-hidden="true">unfold_more</span></span></th>
+                    <th class="sortable-col" data-sort-key="nivel_titulares" data-sort-type="number" data-sort-default="desc" tabindex="0" role="button" aria-sort="none"><span class="th-sort-inner"><span>Nível (titulares)</span><span class="material-symbols-outlined sort-icon" aria-hidden="true">unfold_more</span></span></th>
+                    <th class="sortable-col" data-sort-key="valor_mercado" data-sort-type="number" data-sort-default="desc" tabindex="0" role="button" aria-sort="none"><span class="th-sort-inner"><span>Valor Mercado</span><span class="material-symbols-outlined sort-icon" aria-hidden="true">unfold_more</span></span></th>
+                    <th class="sortable-col" data-sort-key="valor_medio" data-sort-type="number" data-sort-default="desc" tabindex="0" role="button" aria-sort="none"><span class="th-sort-inner"><span>Média / Jogador</span><span class="material-symbols-outlined sort-icon" aria-hidden="true">unfold_more</span></span></th>
                     <?php if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true): ?>
                         <th class="wide">Opções</th>
                     <?php endif; ?>
@@ -408,15 +426,22 @@ $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
                     $info = $time->readInfo($idTime);
 
                     $elencoPorTime = $info['jogadores'] ?? 0;
-                    $mediaIdadePorTime = number_format((float)($info['mediaIdade'] ?? 0), 1);
+                    $rawElenco = (int)$elencoPorTime;
+                    $rawMediaIdade = (float)($info['mediaIdade'] ?? 0);
+                    $mediaIdadePorTime = number_format($rawMediaIdade, 1);
                     $estrangeirosPorTime = $info['estrangeiros'] ?? 0;
-                    $valorMercadoPorTime = "F$ ". number_format(((float)($info['valorTotal'] ?? 0)/1000000), 2)."M";
-                    $valorMedioJogador = "F$ ". number_format(($elencoPorTime > 0 ? ((float)($info['valorTotal'] ?? 0)/($elencoPorTime*1000000)) : 0), 2)."M";
+                    $rawEstrangeiros = (int)$estrangeirosPorTime;
+                    $rawValorTotal = (float)($info['valorTotal'] ?? 0);
+                    $rawValorMedio = $elencoPorTime > 0 ? ($rawValorTotal / $elencoPorTime) : 0;
+                    $valorMercadoPorTime = "F$ ". number_format(($rawValorTotal/1000000), 2)."M";
+                    $valorMedioJogador = "F$ ". number_format(($elencoPorTime > 0 ? ($rawValorTotal/($elencoPorTime*1000000)) : 0), 2)."M";
                     $escudos = $info['Escudo'] ?? '';
                     $uniforme1 = $info['Uniforme1'] ?? '';
                     $uniforme2 = $info['Uniforme2'] ?? '';
-                    $nivel_medio = number_format((float)($info['mediaNivel'] ?? 0), 1);
-                    $nivel_medio_onze = number_format((float)($info['mediaNivelOnze'] ?? 0), 1);
+                    $rawNivelGeral = (float)($info['mediaNivel'] ?? 0);
+                    $rawNivelTitulares = (float)($info['mediaNivelOnze'] ?? 0);
+                    $nivel_medio = number_format($rawNivelGeral, 1);
+                    $nivel_medio_onze = number_format($rawNivelTitulares, 1);
                     $estadioId = $row['estadioId'] ?? $info['estadioId'] ?? 0;
                     $maxTorcedores = $row['MaxTorcedores'] ?? $info['MaxTorcedores'] ?? 0;
                     $fidelidade = $row['Fidelidade'] ?? $info['Fidelidade'] ?? 10;
@@ -455,25 +480,25 @@ $temporadasAgrupadas = $dadosTemporadas['agrupadas'];
                                 </div>
                             </span>
                         </td>
-                        <td data-label="Elenco">
+                        <td data-label="Elenco" data-sort-value="<?php echo $rawElenco; ?>">
                             <span class="cell-value"><?php echo $elencoPorTime; ?></span>
                         </td>
-                        <td data-label="Média Idade">
+                        <td data-label="Média Idade" data-sort-value="<?php echo $rawMediaIdade; ?>">
                             <span class="cell-value"><?php echo $mediaIdadePorTime; ?></span>
                         </td>
-                        <td data-label="Estrangeiros">
+                        <td data-label="Estrangeiros" data-sort-value="<?php echo $rawEstrangeiros; ?>">
                             <span class="cell-value"><?php echo $estrangeirosPorTime; ?></span>
                         </td>
-                        <td data-label="Nível Geral">
+                        <td data-label="Nível Geral" data-sort-value="<?php echo $rawNivelGeral; ?>">
                             <span class="cell-value"><?php echo $nivel_medio; ?></span>
                         </td>
-                        <td data-label="Nível Titulares">
+                        <td data-label="Nível Titulares" data-sort-value="<?php echo $rawNivelTitulares; ?>">
                             <span class="cell-value"><?php echo $nivel_medio_onze; ?></span>
                         </td>
-                        <td data-label="Valor Mercado">
+                        <td data-label="Valor Mercado" data-sort-value="<?php echo $rawValorTotal; ?>">
                             <span class="cell-value"><?php echo $valorMercadoPorTime; ?></span>
                         </td>
-                        <td data-label="Valor Médio">
+                        <td data-label="Valor Médio" data-sort-value="<?php echo $rawValorMedio; ?>">
                             <span class="cell-value"><?php echo $valorMedioJogador; ?></span>
                         </td>
                         <?php if(isset($_SESSION['loggedin']) && $_SESSION['loggedin'] == true): ?>
@@ -1419,6 +1444,119 @@ $('.salvar').click(function(){
         });
     });
     <?php endif; ?>
+
+    var $tbodyTabela = $('#tabelaElenco tbody');
+    $tbodyTabela.children('tr').each(function(idx) {
+        $(this).attr('data-orig-idx', idx);
+    });
+
+    var currentSortKey = null;
+    var currentSortDir = null;
+
+    function ordenarTabelaLiga(sortKey, dir) {
+        var $headers = $('#tabelaElenco thead th.sortable-col');
+        var rows = $tbodyTabela.children('tr').get();
+
+        if (!sortKey) {
+            rows.sort(function(a, b) {
+                return parseInt(a.getAttribute('data-orig-idx'), 10) - parseInt(b.getAttribute('data-orig-idx'), 10);
+            });
+            $tbodyTabela.append(rows);
+
+            $headers.removeClass('sort-asc sort-desc').attr('aria-sort', 'none');
+            $headers.find('.sort-icon').text('unfold_more');
+
+            currentSortKey = null;
+            currentSortDir = null;
+            $('#mobileSortCol').val('');
+            $('#mobileSortDir').prop('disabled', true).attr('title', 'Alternar ordem crescente/decrescente');
+            $('#mobileSortDir .material-symbols-outlined').text('unfold_more');
+            return;
+        }
+
+        var $targetTh = $headers.filter('[data-sort-key="' + sortKey + '"]');
+        if (!$targetTh.length) {
+            return;
+        }
+
+        var colIndex = $targetTh.index();
+        var sortType = $targetTh.data('sort-type') || 'number';
+        var multiplier = (dir === 'asc') ? 1 : -1;
+
+        rows.sort(function(a, b) {
+            var cmp = 0;
+            if (sortType === 'text') {
+                var txtA = $(a).find('.nomeEditavel').text().trim();
+                var txtB = $(b).find('.nomeEditavel').text().trim();
+                cmp = txtA.localeCompare(txtB, 'pt-BR', { sensitivity: 'base', numeric: true });
+            } else {
+                var cellA = a.cells[colIndex];
+                var cellB = b.cells[colIndex];
+                var valA = cellA ? parseFloat(cellA.getAttribute('data-sort-value')) : NaN;
+                var valB = cellB ? parseFloat(cellB.getAttribute('data-sort-value')) : NaN;
+                if (isNaN(valA)) valA = -Infinity;
+                if (isNaN(valB)) valB = -Infinity;
+                cmp = valA - valB;
+            }
+
+            if (cmp !== 0) {
+                return cmp * multiplier;
+            }
+            return parseInt(a.getAttribute('data-orig-idx'), 10) - parseInt(b.getAttribute('data-orig-idx'), 10);
+        });
+
+        $tbodyTabela.append(rows);
+
+        $headers.removeClass('sort-asc sort-desc').attr('aria-sort', 'none');
+        $headers.find('.sort-icon').text('unfold_more');
+
+        $targetTh.addClass(dir === 'asc' ? 'sort-asc' : 'sort-desc')
+            .attr('aria-sort', dir === 'asc' ? 'ascending' : 'descending');
+        $targetTh.find('.sort-icon').text(dir === 'asc' ? 'arrow_upward' : 'arrow_downward');
+
+        currentSortKey = sortKey;
+        currentSortDir = dir;
+
+        $('#mobileSortCol').val(sortKey);
+        $('#mobileSortDir')
+            .prop('disabled', false)
+            .attr('title', dir === 'asc' ? 'Ordem crescente (clique para decrescente)' : 'Ordem decrescente (clique para crescente)');
+        $('#mobileSortDir .material-symbols-outlined').text(dir === 'asc' ? 'arrow_upward' : 'arrow_downward');
+    }
+
+    $('#tabelaElenco thead').on('click', 'th.sortable-col', function() {
+        var key = $(this).data('sort-key');
+        var defaultDir = $(this).data('sort-default') || 'desc';
+        var nextDir = (currentSortKey === key)
+            ? (currentSortDir === 'asc' ? 'desc' : 'asc')
+            : defaultDir;
+        ordenarTabelaLiga(key, nextDir);
+    });
+
+    $('#tabelaElenco thead').on('keydown', 'th.sortable-col', function(e) {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            $(this).trigger('click');
+        }
+    });
+
+    $('#mobileSortCol').on('change', function() {
+        var key = $(this).val();
+        if (!key) {
+            ordenarTabelaLiga(null, null);
+            return;
+        }
+        var defaultDir = $('#tabelaElenco thead th.sortable-col[data-sort-key="' + key + '"]').data('sort-default') || 'desc';
+        ordenarTabelaLiga(key, defaultDir);
+    });
+
+    $('#mobileSortDir').on('click', function() {
+        if (!currentSortKey) {
+            return;
+        }
+        var nextDir = (currentSortDir === 'asc') ? 'desc' : 'asc';
+        ordenarTabelaLiga(currentSortKey, nextDir);
+    });
 
 });
 </script>

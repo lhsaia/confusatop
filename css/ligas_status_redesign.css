@@ -1322,3 +1322,104 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   Ordenação por Colunas na Tabela da Liga (leaguestatus.php)
+   ========================================================================== */
+#tabelaElenco th.sortable-col {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+#tabelaElenco th.sortable-col:hover,
+#tabelaElenco th.sortable-col:focus-visible {
+  color: #0284c7;
+  background-color: rgba(2, 132, 199, 0.05);
+  outline: none;
+}
+
+#tabelaElenco th.sortable-col.sort-asc,
+#tabelaElenco th.sortable-col.sort-desc {
+  color: #0284c7;
+  border-bottom: 2px solid #0284c7;
+}
+
+#tabelaElenco th.sortable-col .th-sort-inner {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+#tabelaElenco th.sortable-col .sort-icon {
+  font-size: 1rem;
+  opacity: 0.45;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  line-height: 1;
+}
+
+#tabelaElenco th.sortable-col:hover .sort-icon,
+#tabelaElenco th.sortable-col.sort-asc .sort-icon,
+#tabelaElenco th.sortable-col.sort-desc .sort-icon {
+  opacity: 1;
+  color: #0284c7;
+}
+
+.league-mobile-sort-bar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .league-mobile-sort-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .mobile-sort-label {
+    font-family: 'Outfit', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #64748b;
+    white-space: nowrap;
+    margin: 0;
+  }
+
+  .mobile-sort-select {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    background: #ffffff;
+    color: #1e293b;
+    font-family: 'Montserrat', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 500;
+  }
+
+  .mobile-sort-dir-btn {
+    width: 36px !important;
+    height: 36px;
+    max-width: 36px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    border: 1px solid rgba(2, 132, 199, 0.3);
+    background: #ffffff;
+    color: #0284c7;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .mobile-sort-dir-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    color: #94a3b8;
+    border-color: rgba(0, 0, 0, 0.1);
+  }
+}
