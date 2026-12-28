@@ -1,6 +1,6 @@
-# Guia Tático e Mecânicas do Motor Hexacolor YMT v2.10+
+# Guia Tático e Mecânicas do Motor Hexacolor YMT
 
-Este documento reúne todas as descobertas técnicas, fórmulas matemáticas e regras de simulação extraídas diretamente dos arquivos de bytecode e banco de dados do motor de simulação Java (**`HexacolorYMTv2.jar`** e **`matchengine.db3`**), servindo como referência para montagem de elencos, estratégias táticas, convocações de seleções e uso das ferramentas de inteligência artificial via MCP no portal **CONFUSA.top**.
+Este documento reúne todas as descobertas técnicas, fórmulas matemáticas e regras de simulação extraídas diretamente dos arquivos de bytecode e banco de dados do motor de simulação Java (**`competicoes/hexacolor/HexacolorYMTv2.jar`** e **`matchengine.db3`**), servindo como referência para montagem de elencos, estratégias táticas, convocações de seleções e uso das ferramentas de inteligência artificial via MCP no portal **CONFUSA.top**. O servidor MCP detecta dinamicamente a versão do simulador em tempo de execução por meio da função `obterRotuloHexacolor()`.
 
 ---
 
@@ -112,21 +112,22 @@ Isso comprova matematicamente:
 ## 5. Regras Críticas e Penalidades
 
 ### ⚠️ Hierarquia da Engine: Nível Geral + Atributos Específicos
-No motor Hexacolor YMT v2.10, o **Nível Geral (Nível Real = Nível + Modificador)** e os **Atributos Específicos** influenciam o jogador conjuntamente:
+No motor Hexacolor YMT, o **Nível Geral (Nível Real = Nível + Modificador)** e os **Atributos Específicos** influenciam o jogador conjuntamente:
 1. **O Nível Geral é o balizador primário:** Ele determina a consistência global, tempo de reação, inteligência posicional e tomada de decisão durante todos os 90 minutos de jogo. Um atleta de Nível 85 supera expressivamente um atleta de Nível 74 em regularidade geral.
 2. **Os Atributos Específicos definem o perfil e os duelos setorizados:** Cruzamentos, Marcação, Desarme, Cabeceamento, Finalização, etc., resolvem as jogadas daquela posição específica.
 3. **Regra de Seleção:** Os titulares e convocados principais devem ser sempre os atletas de **maior Nível Geral disponível no setor**. Os atributos individuais e o estilo do técnico servem para desempatar e escolher os melhores atletas entre patamares similares de nível (ex: entre um lateral nível 84 e outro 83). Nunca preterir um jogador de patamar muito mais alto apenas por um atributo isolado de um atleta fraco.
 
 ### ⚠️ Tolerância Zero à Improvisação de Posição
-O Hexacolor YMT v2.10 armazena um vetor binário de 15 bits (`StringPosicoes`) para cada atleta:
+O Hexacolor YMT armazena um vetor binário de 15 bits (`StringPosicoes`) para cada atleta:
 `[G, LD, LE, Z, AD, AE, V, MD, ME, MC, PD, PE, MA, Am, Aa]`
 
 * Se um atleta for escalado em uma posição onde seu bit for `0`, **o simulador aplica uma redução severa em seus atributos durante a partida**.
 * Tanto na montagem de clubes quanto em convocações de seleções, **jamais improvise atletas fora de suas posições naturais**.
 
-### ⚠️ Status de Aposentadoria
-* Atletas marcados com `disponibilidade = -1` (ou string `'Aposentado'`), `-2` (Expatriados) ou `-3` (Falecidos) estão fora de atividade e **nunca** devem ser convocados ou escalados.
-* A convocação e análise de elencos no MCP filtra rigorosamente esses estados.
+### ⚠️ Status de Aposentadoria e Limite de Idade
+* Na base de dados do MariaDB, `jogador.disponibilidade` é numérica: `0` = ativo, `1` = ativo à venda/disponibilizado, `-1` = aposentado, `-2` = expatriado e `-3` = falecido. Apenas atletas com `disponibilidade >= 0` estão em atividade e podem ser analisados, convocados ou negociados.
+* **Limite de idade máximo absoluto:** `45 anos` (regra verificada na conferência do sistema). Contudo, muitos atletas se aposentam antes (tipicamente entre `35`, `38` e `40` anos), exigindo planejamento de reposição nas análises táticas e de mercado.
+* As ferramentas do MCP filtram rigorosamente atletas inativos e respeitam o teto máximo de 45 anos.
 
 ### ⚠️ Critérios de Desempate e Batedores
 * **Capitão:** Jogadores com mentalidade *Líder* e boa determinação/idade reduzem oscilações anímicas do time.
@@ -145,3 +146,8 @@ O arquivo [`mcp_server.php`](file:///d:/OneDrive/Documents/GitHub/confusatop/mcp
    * A lista final de convocados (sem buracos posicionais).
    * A escalação dos 11 titulares sem nenhuma improvisação.
    * A estratégia de jogo ideal para vencer os duelos matemáticos do motor.
+3. **`propor_negociacoes_liga`**:
+   Lê todos os clubes de uma liga específica (via ID, nome ou URL do `leaguestatus.php?league=X`) e, quando habilitado (`incluir_divisoes_inferiores`, padrão `true`), também consulta divisões inferiores do mesmo país (`tier` maior, mesmo gênero) como mercado auxiliar de entrada (garimpo de destaques e jovens promessas) e saída (venda de excedentes ou empréstimo de jovens sem espaço), mantendo o foco exclusivo em melhorar os clubes da liga principal. Cruza elencos (titulares, reservas e suplentes), treinadores, finanças/caixa real (`financeiro` + balanço de `transferencias`), valores de passe, janela de transferências e atributos efetivos recalculados no Hexacolor YMT para identificar carências, improvisações, veteranos em fim de carreira (35+) e reservas de luxo ou jovens promessas, propondo:
+   * Compras e vendas diretas compatíveis com o caixa de cada clube.
+   * Empréstimos estratégicos (especialmente para clubes com caixa apertado/negativo ou atletas jovens sem espaço).
+   * Trocas ganha-ganha alinhadas ao estilo de cada treinador.

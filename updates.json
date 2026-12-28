@@ -9,9 +9,75 @@
   },
     "days": [
     {
+      "id": "day_28_12_2026",
+      "date": "28/12/2026",
+      "items": [
+        {
+          "badge": "new",
+          "title": "Inteligência de Mercado por Liga no MCP (propor_negociacoes_liga)",
+          "desc": "Adicionada ao servidor MCP a ferramenta propor_negociacoes_liga, com leitura dinâmica da versão do Hexacolor YMT, cálculo de caixa real (financeiro e transferências), detecção de carências/excedentes, suporte a divisões inferiores do mesmo país (entrada e saída) com foco na liga principal e correção do filtro de disponibilidade ativa no MariaDB."
+        },
+        {
+          "badge": "new",
+          "title": "Ordenação por colunas na página de Liga",
+          "desc": "Agora é possível ordenar a tabela de times no leaguestatus clicando nos cabeçalhos das colunas (como Nível Geral, Nível Titulares, Elenco, Média de Idade, Estrangeiros e Valores de Mercado), com suporte também no mobile."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Correção de erro de sintaxe em Meus Times",
+          "desc": "Removida linha sobressalente no callback de erro da exclusão de clubes que quebrava o carregamento de scripts na página."
+        }
+      ]
+    },
+    {
       "id": "day_27_12_2026",
       "date": "27/12/2026",
       "items": [
+        {
+          "badge": "bugfix",
+          "title": "Acesso permitido à página de times sem liga (league=0)",
+          "desc": "Corrigida a validação de ID em leaguestatus.php e na limpeza de clubes por liga para aceitar league=0, exibindo corretamente estatísticas e listagem de clubes sem liga vinculada."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Correção na verificação de tabelas e snapshot de exclusão",
+          "desc": "Corrigida a checagem de existência de tabelas em MySQL com prepared statements nativos (INFORMATION_SCHEMA), garantindo a criação das colunas de snapshot de transferências e a execução efetiva de todas as travas de partidas e estatísticas."
+        },
+        {
+          "badge": "new",
+          "title": "Snapshot Histórico nas Transferências ao Excluir Cadastros",
+          "desc": "Implementada preservação automática do nome de clubes, jogadores e técnicos nas transferências concluídas (clube_origem_nome, clube_destino_nome, jogador_nome e tecnico_nome), permitindo excluir cadastros sem outros vínculos mantendo o histórico no perfil, mercado e financeiro sem links quebrados."
+        },
+        {
+          "badge": "new",
+          "title": "Personificação de entidades sem dono (dono = 0)",
+          "desc": "Adicionada opção no Painel Admin para personificar registros sem dono (dono = 0) e ajustadas as listagens de Minha Área para filtrar estritamente entidades sem dono nesse modo."
+        },
+        {
+          "badge": "design",
+          "title": "Ajuste de Altura no Modal de Limpeza da Liga",
+          "desc": "Corrigido o encolhimento vertical (flex-shrink) das listas, cartões de resumo e campo de confirmação dentro do modal de limpeza recursiva da liga."
+        },
+        {
+          "badge": "new",
+          "title": "Limpeza Recursiva de Times Elegíveis por Liga (Admin)",
+          "desc": "Adicionado botão exclusivo para administradores na tela de status da liga com prévia em modal (dry-run) e confirmação para apagar em lote os clubes elegíveis junto com seus jogadores e técnicos exclusivos que passarem nas travas de integridade."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Correção de Transação e Diagnóstico na Exclusão de Clubes",
+          "desc": "Corrigido o commit implícito de transação ao instanciar ClubeHistorico durante a exclusão de clubes no MySQL (que impedia rollback completo em caso de erro) e exibido o motivo detalhado de erros de banco nas exclusões."
+        },
+        {
+          "badge": "new",
+          "title": "Exclusão de Clubes na Tela da Liga",
+          "desc": "Adicionado botão de exclusão segura de clubes (com travas de integridade e proteção CSRF) diretamente na tela de status da liga para donos e administradores."
+        },
+        {
+          "badge": "bugfix",
+          "title": "Ajuste de Colunas na Auditoria de Mídia Órfã",
+          "desc": "Corrigido o mapeamento das colunas reais car.picture e car.suit no Octamotor e incluídas explicitamente campeonatos_clube.trofeu e images/avatars (usuarios.avatar) na auditoria de mídia órfã."
+        },
         {
           "badge": "security",
           "title": "Proteção CSRF nas Exclusões de Cadastros",
